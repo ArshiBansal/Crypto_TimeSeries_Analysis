@@ -113,12 +113,14 @@ with tab1:
     diag_cols[0].metric("Components/States", str(int(getattr(model, "n_components", len(counts)))))
     try:
         diag_cols[1].metric("Avg Log-Likelihood", f"{float(model.score(scaled)):.3f}")
-    except Exception:
+    except Exception as error:
         diag_cols[1].metric("Avg Log-Likelihood", "—")
+        diag_cols[1].caption(f"Unavailable: {error}")
     try:
         diag_cols[2].metric("BIC", f"{float(model.bic(scaled)):.1f}" if hasattr(model, "bic") else "—")
-    except Exception:
+    except Exception as error:
         diag_cols[2].metric("BIC", "—")
+        diag_cols[2].caption(f"Unavailable: {error}")
     if hasattr(model, "transmat_"):
         persistence = np.diag(np.asarray(model.transmat_, dtype=float))
         diag_cols[3].metric("Mean Persistence", f"{float(np.nanmean(persistence)):.2%}" if persistence.size else "—")
@@ -382,5 +384,5 @@ if diag_path.exists():
     try:
         st.markdown("#### Exported Regime Diagnostics")
         st.json(json.loads(diag_path.read_text(encoding="utf-8")))
-    except Exception:
-        pass
+    except Exception as error:
+        st.warning(f"Could not read exported regime diagnostics: {error}")

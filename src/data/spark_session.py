@@ -67,8 +67,11 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
                         f"requires Java 17 or 21.  Set 'java_home' in configs/pipeline.yaml "
                         f"to point at your Java 17 / 21 installation."
                     )
-        except Exception:
-            pass  # java not on PATH or timeout — Spark will surface its own error
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print(
+                f"[spark_session] Java version probe failed ({error}); "
+                "Spark will report any Java startup issue."
+            )
 
     builder = (
         SparkSession.builder.appName(cfg["app_name"])

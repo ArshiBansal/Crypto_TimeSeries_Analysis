@@ -283,5 +283,5 @@ if mp_path.exists():
                                      hovermode="x unified", yaxis_title="Matrix Profile", yaxis2_title="Frequency")
                 mp_fig.update_xaxes(showgrid=False)
                 st.plotly_chart(mp_fig, use_container_width=True, config={"displaylogo": False})
-    except Exception:
-        st.info("Matrix profile export found but could not be rendered.")
+    except Exception as error:
+        st.warning(f"Matrix profile export found but could not be rendered: {error}")

@@ -152,7 +152,7 @@ if work.empty:
 
 sampled = sample_for_chart(work, forecast_points)
 try:
-    X_scaled = scaler.transform(sampled[feature_columns].to_numpy())
+    X_scaled = scaler.transform(sampled[feature_columns])
     predictions = model.predict(X_scaled)
 except Exception as error:
     st.error("The model could not predict from the selected feature set.")
@@ -293,7 +293,7 @@ with tab3:
     try:
         import shap
         with st.spinner("Computing SHAP values..."):
-            X_scaled = scaler.transform(sampled[feature_columns].to_numpy())
+            X_scaled = scaler.transform(sampled[feature_columns])
             
             if hasattr(model, "predict"):
                 if hasattr(model, "feature_importances_"):
@@ -468,8 +468,8 @@ if wf_path.exists() or test_pred_path.exists():
             with c1:
                 st.caption("Walk-forward summary (reports/metrics/walk_forward_summary.json)")
                 st.json({k: wf.get(k) for k in ["initial_train_size","test_size","step_size","expanding","ridge","naive_proxy"] if k in wf})
-        except Exception:
-            pass
+        except Exception as error:
+            st.warning(f"Could not read the walk-forward summary: {error}")
     if test_pred_path.exists():
         try:
             tp = pd.read_csv(test_pred_path)
@@ -479,8 +479,8 @@ if wf_path.exists() or test_pred_path.exists():
                     tm = forecast_metrics(pd.to_numeric(tp["actual"], errors="coerce").to_numpy(),
                                           pd.to_numeric(tp["predicted"], errors="coerce").to_numpy())
                     st.write({k: tm.get(k) for k in ["mae","rmse","directional_accuracy","correlation","mase","naive_scaled_mae"]})
-        except Exception:
-            pass
+        except Exception as error:
+            st.warning(f"Could not read test predictions from `{test_pred_path.name}`: {error}")
 
 st.caption(
     "Direction accuracy, correlation/IC, MASE, and naive-scaled MAE are better decision signals than sMAPE "

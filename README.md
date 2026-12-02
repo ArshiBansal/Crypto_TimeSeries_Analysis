@@ -12,7 +12,7 @@
 [![Streamlit](https://img.shields.io/badge/App-Streamlit-527C83?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Data](https://img.shields.io/badge/Data-Parquet-6675A8?style=flat-square)](https://parquet.apache.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-587F70?style=flat-square)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-20%20passing-527C83?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-22%20passing-527C83?style=flat-square)](tests/)
 
 <br>
 
