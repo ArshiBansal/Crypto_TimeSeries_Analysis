@@ -31,8 +31,12 @@
 - [Data and notebook workflow](#data-and-notebook-workflow)
 - [Dashboard](#dashboard)
 - [Quick start](#quick-start)
+- [Data source and provenance](#data-source-and-provenance)
 - [Artifacts and reproducibility](#artifacts-and-reproducibility)
-- [Methodology and limitations](#methodology-and-limitations)
+- [Validation](#validation)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
+- [Contributing and security](#contributing-and-security)
 - [License](#license)
 
 ## Project focus
@@ -123,6 +127,12 @@ streamlit run Home.py
 
 The dashboard dependencies are intentionally smaller than the research environment. Research-only tools—including Spark, Hugging Face Datasets, `statsmodels`, `arch`, `stumpy`, `ruptures`, and SHAP—are listed in `requirements-research.txt`.
 
+## Data source and provenance
+
+The pipeline fetches its primary BTC-USDT dataset from [Hugging Face](https://huggingface.co/datasets/WinkingFace/CryptoLM-Bitcoin-BTC-USDT), using the configured `train` split and an 800,000-row cap in notebook 01. The secondary `klines_spot` source is configured but not used in the primary notebook flow. Downloads are not included in this repository; a pipeline run requires access to the remote source.
+
+One recorded audit covers 800,000 one-minute bars from 2017-08-18 to 2020-05-14 and reports gaps in the series. These figures describe that run only; check generated `processed/audit_meta.yaml` after refreshing the data. Review the upstream dataset's license and terms before redistribution. The repository's MIT license applies to project code, not external data.
+
 ## Artifacts and reproducibility
 
 Prepared data and model outputs are **not bundled**. Generated directories and files are git-ignored; regenerate them after changing source code, configuration, or notebooks.
@@ -138,15 +148,43 @@ Optional dashboard exports may be absent until the relevant notebook stage has r
 > [!WARNING]
 > Load only trusted serialized `joblib`/pickle artifacts: deserializing untrusted files can execute code.
 
-## Methodology and limitations
+## Validation
 
-- Feature windows are designed to use past observations; forecast targets use future returns.
-- Train/validation/test partitions are chronological—**never randomly shuffled**.
-- Model performance should be compared with simple baselines and checked across time.
-- Regime labels and anomaly scores are model-dependent exploratory summaries, not verified market events.
-- ~~A single metric or model output is enough to assess a strategy.~~ Use multiple diagnostics and treat all conclusions as uncertain.
+Run the unit tests from the repository root:
 
-The dashboard is for research and education. **Nothing here is investment, trading, or financial advice.**
+```bash
+python -m pytest -q
+```
+
+The current suite covers selected metric functions, feature-pipeline expectations, and chronological splitting. It does not replace re-running the notebooks, checking optional model artifacts, or validating the deployed dashboard with your data.
+
+> [!CAUTION]
+> A notebook can finish while optional model sections are skipped because of convergence, memory, or data-alignment problems. Inspect notebook outputs and artifact timestamps; see [limitations](limitation.md#observed-validation-gaps).
+
+## Project structure
+
+| Path | Purpose |
+|:--|:--|
+| `Home.py`, `pages/` | Streamlit dashboard entry point and analysis pages. |
+| `src/data/` | Dataset loading, timestamp cleaning, profiling, and Spark setup. |
+| `src/features/` | Return, volatility, volume, market-structure, and target feature engineering. |
+| `src/models/` | Chronological splitting, baselines, model wrappers, and evaluation. |
+| `src/visualisation/` | Reusable figures for notebook analyses. |
+| `notebooks/` | Ordered ingestion, feature, modeling, and evaluation workflow. |
+| `configs/pipeline.yaml` | Dataset, Spark, feature, split, model, and output configuration. |
+| `tests/` | Focused pytest suite. |
+| `processed/`, `artifacts/`, `reports/` | Generated local data, models, figures, and metrics (not committed). |
+
+## Documentation
+
+- [Methodology](methodology.md) — data workflow, features, time splits, models, and metric definitions.
+- [Limitations](limitation.md) — data caveats, statistical assumptions, recorded run failures, and safe interpretation.
+- [Deployment guide](DEPLOYMENT.md) — dashboard artifact requirements and deployment steps.
+- [Configuration](configs/pipeline.yaml) — editable pipeline defaults.
+
+## Contributing and security
+
+Contributions should preserve chronological evaluation, include focused tests for behavior changes, and avoid committing generated datasets or credentials. Run `python -m pytest -q` before submitting changes. This repository does not currently include separate contribution, code-of-conduct, or security-reporting policy files; do not put credentials or sensitive data in issues or pull requests.
 
 ## License
 
