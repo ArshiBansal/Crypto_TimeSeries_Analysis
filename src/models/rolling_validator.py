@@ -105,6 +105,11 @@ def walk_forward_forecast(
 
         pred = np.asarray(fit_predict(X_train, y_train, X_test), dtype=float).reshape(-1)
         true = np.asarray(y_test, dtype=float).reshape(-1)
+        if pred.size != true.size:
+            raise ValueError(
+                f"fit_predict returned {pred.size} predictions for a test fold "
+                f"of {true.size} observations."
+            )
         metrics = forecast_metrics(true, pred)
         fold_results.append({"fold": split.fold, **metrics, "n_test": int(true.size)})
         all_true.append(true)

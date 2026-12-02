@@ -125,3 +125,10 @@ def test_rolling_origin_splits():
     assert splits
     assert splits[0].train_start == 0 and splits[0].train_end == 10
     assert splits[0].test_start == 10 and splits[0].test_end == 13
+
+
+def test_anomaly_metrics_aligns_before_filtering():
+    scores = np.array([1.0, np.nan, 3.0, 4.0])
+    labels = np.array([1, 1, 0, 1])
+    result = anomaly_metrics(scores, labels, k=2)
+    assert result["precision_at_k"] == pytest.approx(0.5)

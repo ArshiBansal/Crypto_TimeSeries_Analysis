@@ -8,6 +8,7 @@ RULE: NO random shuffling of time-series data.
 """
 from __future__ import annotations
 
+import math
 from pathlib import Path as _Path
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
 _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
@@ -46,8 +47,20 @@ def chronological_split(
 
     train_ratio: float = cfg["train_ratio"]
     val_ratio: float   = cfg["val_ratio"]
+    test_ratio: float  = cfg.get("test_ratio", 1.0 - train_ratio - val_ratio)
+
+    ratios = (train_ratio, val_ratio, test_ratio)
+    if any(not isinstance(ratio, (int, float)) or not 0 <= ratio <= 1 for ratio in ratios):
+        raise ValueError("Split ratios must be finite numbers between 0 and 1.")
+    if not math.isclose(sum(ratios), 1.0, rel_tol=1e-9, abs_tol=1e-9):
+        raise ValueError("Split ratios must sum to 1.0.")
+    if train_ratio <= 0 or val_ratio <= 0 or test_ratio <= 0:
+        raise ValueError("Train, validation, and test ratios must all be positive.")
 
     if isinstance(df, pd.DataFrame):
+        if ts_col not in df.columns:
+            raise ValueError(f"Timestamp column '{ts_col}' is missing.")
+        df = df.sort_values(ts_col).reset_index(drop=True)
         n = len(df)
         train_end = int(n * train_ratio)
         val_end   = int(n * (train_ratio + val_ratio))

@@ -211,8 +211,27 @@ with tab1:
     for label, key, color in [("Train end", "train_end", "#9AA7B2"), ("Val end", "val_end", "#D4B483"), ("Test end", "test_end", CORAL)]:
         ts = split_dates.get(key)
         if pd.notna(ts) and sampled[timestamp_column].min() <= ts <= sampled[timestamp_column].max():
-            figure.add_vline(x=ts, line_dash="dash", line_color=color, opacity=0.7,
-                             annotation_text=label, annotation_position="top")
+            figure.add_shape(
+                type="line",
+                x0=ts,
+                x1=ts,
+                y0=0,
+                y1=1,
+                xref="x",
+                yref="paper",
+                line=dict(color=color, dash="dash"),
+                opacity=0.7,
+            )
+            figure.add_annotation(
+                x=ts,
+                y=1,
+                xref="x",
+                yref="paper",
+                text=label,
+                showarrow=False,
+                yshift=8,
+                font=dict(color=color),
+            )
     figure.update_layout(template=chart_template(), height=500, margin=dict(l=12, r=12, t=30, b=12),
                           hovermode="x unified", yaxis_title=target_column,
                           legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1))

@@ -60,3 +60,11 @@ def test_split_custom_ratios(tmp_path):
     assert len(train) == 600
     assert len(val) == 200
     assert len(test) == 200
+
+
+def test_split_sorts_unsorted_frame():
+    df = _make_frame(100).iloc[::-1].reset_index(drop=True)
+    train, val, test = chronological_split(df)
+    assert train["timestamp"].is_monotonic_increasing
+    assert val["timestamp"].is_monotonic_increasing
+    assert test["timestamp"].is_monotonic_increasing

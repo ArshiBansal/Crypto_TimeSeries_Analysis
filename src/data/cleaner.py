@@ -85,8 +85,15 @@ def clean_and_align(
     Cleaned, sorted DataFrame.
     """
     subset_dedup = subset_dedup or [ts_col]
+    ohlcv_cols = [column for column in ("open", "high", "low", "close", "volume") if column in df.columns]
+    work = df.filter(F.col(ts_col).isNotNull())
+    if ohlcv_cols:
+        any_value_present = F.lit(False)
+        for column in ohlcv_cols:
+            any_value_present = any_value_present | F.col(column).isNotNull()
+        work = work.filter(any_value_present)
     df = (
-        df.filter(F.col(ts_col).isNotNull())
+        work
           .dropDuplicates(subset_dedup)
           .orderBy(ts_col)
     )
