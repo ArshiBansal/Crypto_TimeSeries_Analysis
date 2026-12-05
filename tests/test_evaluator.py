@@ -10,6 +10,7 @@ import pytest
 
 from src.models.evaluator import (
     forecast_metrics,
+    one_step_naive_forecast,
     volatility_metrics,
     anomaly_metrics,
 )
@@ -48,6 +49,17 @@ def test_forecast_metrics_perfect():
     result = forecast_metrics(y_true, y_true.copy())
     assert result["mae"] == pytest.approx(0.0, abs=1e-12)
     assert result["rmse"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_one_step_naive_forecast_uses_previous_full_series_observation():
+    actual = np.array([10.0, 20.0, 30.0, 40.0])
+
+    naive = one_step_naive_forecast(actual)
+
+    assert np.isnan(naive[0])
+    assert naive[[1, 2, 3]].tolist() == [10.0, 20.0, 30.0]
+    # A chart sample at indices 0 and 2 must retain the full-series lag at index 2.
+    assert naive[[0, 2]].tolist()[1] == 20.0
 
 
 # ── volatility_metrics ───────────────────────────────────────────────

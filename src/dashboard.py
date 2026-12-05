@@ -19,16 +19,95 @@ PURPLE = "#A69AC8"
 CORAL = "#D98E87"
 
 
+def _file_cache_signature(path: str) -> tuple[int, int, int]:
+    stat = Path(path).stat()
+    return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+
+
 @st.cache_data(show_spinner="Reading prepared market data…")
-def load_parquet(path: str) -> pd.DataFrame:
-    """Load a prepared Parquet file once and cache it for the current app process."""
+def _load_parquet_cached(
+    path: str, modified_ns: int, changed_ns: int, size: int
+) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
 @st.cache_data(show_spinner="Reading exported market data…")
-def load_csv(path: str) -> pd.DataFrame:
-    """Load an exported CSV once and cache it for the current app process."""
+def _load_csv_cached(
+    path: str, modified_ns: int, changed_ns: int, size: int
+) -> pd.DataFrame:
     return pd.read_csv(path)
+
+
+def load_parquet(path: str) -> pd.DataFrame:
+    """Load and cache a Parquet file, refreshing the cache when it changes."""
+    return _load_parquet_cached(path, *_file_cache_signature(path))
+
+
+def load_csv(path: str) -> pd.DataFrame:
+    """Load and cache a CSV file, refreshing the cache when it changes."""
+    return _load_csv_cached(path, *_file_cache_signature(path))
+
+
+def align_anomaly_scores(
+    scores: pd.DataFrame,
+    market: pd.DataFrame,
+    score_timestamp: str,
+    market_timestamp: str,
+    resolution: str,
+) -> pd.DataFrame:
+    """Align score rows to displayed market bars without distant matches."""
+    score_rows = scores.copy()
+    market_rows = market.rename(columns={market_timestamp: "_market_timestamp"}).copy()
+    score_rows["_score_timestamp"] = pd.to_datetime(
+        score_rows[score_timestamp], errors="coerce", utc=True
+    )
+    market_rows["_market_timestamp"] = pd.to_datetime(
+        market_rows["_market_timestamp"], errors="coerce", utc=True
+    )
+    score_rows = score_rows.dropna(subset=["_score_timestamp"])
+    market_rows = market_rows.dropna(subset=["_market_timestamp"]).sort_values(
+        "_market_timestamp"
+    )
+
+    if resolution == "Raw":
+        intervals = market_rows["_market_timestamp"].drop_duplicates().diff().dropna()
+        if intervals.empty:
+            tolerance = pd.Timedelta(0)
+        else:
+            tolerance = intervals.median() / 2
+        aligned = pd.merge_asof(
+            score_rows.sort_values("_score_timestamp"),
+            market_rows,
+            left_on="_score_timestamp",
+            right_on="_market_timestamp",
+            direction="nearest",
+            tolerance=tolerance,
+            suffixes=("_score", ""),
+        )
+    else:
+        score_rows["_join_timestamp"] = score_rows["_score_timestamp"].dt.floor(
+            resolution
+        )
+        market_rows["_join_timestamp"] = market_rows["_market_timestamp"].dt.floor(
+            resolution
+        )
+        aligned = score_rows.merge(
+            market_rows,
+            on="_join_timestamp",
+            how="left",
+            suffixes=("_score", ""),
+        )
+
+    aligned = aligned.dropna(subset=["_market_timestamp"]).copy()
+    aligned["score_timestamp"] = aligned["_score_timestamp"]
+    aligned["ts"] = aligned["_market_timestamp"]
+    return aligned.drop(
+        columns=[
+            column
+            for column in ("_score_timestamp", "_market_timestamp", "_join_timestamp")
+            if column in aligned.columns
+        ]
+    )
 
 
 def detect_timestamp_column(frame: pd.DataFrame) -> str | None:

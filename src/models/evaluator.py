@@ -23,6 +23,15 @@ def _valid_pairs(*arrays: np.ndarray) -> tuple[np.ndarray, ...]:
     return tuple(array[mask] for array in cleaned)
 
 
+def one_step_naive_forecast(y_true: np.ndarray) -> np.ndarray:
+    """Return each observation's immediately preceding value, with no first-row forecast."""
+    actual = np.asarray(y_true, dtype=float).reshape(-1)
+    naive = np.full(actual.shape, np.nan, dtype=float)
+    if actual.size > 1:
+        naive[1:] = actual[:-1]
+    return naive
+
+
 def directional_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
     """Share of predictions matching the sign of the actual return (zeros ignored)."""
     y_true, y_pred = _valid_pairs(y_true, y_pred)
