@@ -9,7 +9,7 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from scipy.stats import norm
 
-from src.dashboard import ACCENT, BLUE, CORAL, PURPLE, ROOT, apply_app_style, chart_template, load_csv, load_dashboard_data, sample_for_chart
+from src.dashboard import ACCENT, BLUE, CORAL, PURPLE, ROOT, align_anomaly_scores, apply_app_style, chart_template, load_csv, load_dashboard_data, sample_for_chart
 
 st.set_page_config(page_title="Anomaly Review", page_icon="!", layout="wide")
 frame, timestamp_column = load_dashboard_data()
@@ -107,14 +107,24 @@ with tab2:
     ret_col = next((c for c in ("log_return", "simple_return") if c in frame.columns), None)
     overlay_col = price_col or ret_col
     if overlay_col:
-        overlay = frame[[timestamp_column, overlay_col]].copy()
+        overlay_columns = [timestamp_column, overlay_col]
+        if ret_col and ret_col not in overlay_columns:
+            overlay_columns.append(ret_col)
+        overlay = frame[overlay_columns].copy()
         overlay[timestamp_column] = pd.to_datetime(overlay[timestamp_column], errors="coerce", utc=True)
-        overlay[overlay_col] = pd.to_numeric(overlay[overlay_col], errors="coerce")
-        overlay = overlay.dropna().sort_values(timestamp_column)
-        merged_flags = pd.merge_asof(flagged.sort_values(ts_col).rename(columns={ts_col: "ts"}),
-                                     overlay.rename(columns={timestamp_column: "ts"}), on="ts", direction="nearest", tolerance=pd.Timedelta("1D"))
+        for column in overlay_columns[1:]:
+            overlay[column] = pd.to_numeric(overlay[column], errors="coerce")
+        overlay = overlay.dropna(subset=[timestamp_column]).sort_values(timestamp_column)
+        aligned_scores = align_anomaly_scores(
+            scores,
+            overlay,
+            ts_col,
+            timestamp_column,
+            st.session_state.get("resolution", "Raw"),
+        )
+        merged_flags = aligned_scores[aligned_scores["flagged"]]
         ov_sample = sample_for_chart(overlay, st.session_state.get("max_pts", 5000))
-        mf_sample = sample_for_chart(merged_flags.dropna(subset=["ts", overlay_col]), st.session_state.get("max_pts", 5000))
+        mf_sample = sample_for_chart(merged_flags.dropna(subset=[overlay_col]), st.session_state.get("max_pts", 5000))
         
         fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.06,
                             row_heights=[0.6, 0.4],
@@ -128,18 +138,13 @@ with tab2:
                                      marker=dict(color=CORAL, size=10, symbol="x", line=dict(width=1, color="white"))), row=1, col=1)
         
         if not flagged.empty and ret_col:
-            flagged_returns = pd.merge_asof(flagged.sort_values(ts_col).rename(columns={ts_col: "ts"}),
-                                            frame[[timestamp_column, ret_col]].rename(columns={timestamp_column: "ts"}).dropna(),
-                                            on="ts", direction="nearest", tolerance=pd.Timedelta("1D"))
+            flagged_returns = aligned_scores[aligned_scores["flagged"]].dropna(subset=[ret_col])
             if not flagged_returns.empty:
                 fig.add_trace(go.Scatter(x=flagged_returns["score"], y=flagged_returns[ret_col] * 100,
                                          mode="markers", name="Flagged returns",
                                          marker=dict(color=CORAL, size=8, symbol="diamond",
                                                     line=dict(width=1, color="white"))), row=2, col=1)
-                fig.add_trace(go.Scatter(x=scores["score"], y=pd.merge_asof(
-                    scores.sort_values(ts_col).rename(columns={ts_col: "ts"}),
-                    frame[[timestamp_column, ret_col]].rename(columns={timestamp_column: "ts"}).dropna(),
-                    on="ts", direction="nearest", tolerance=pd.Timedelta("1D"))[ret_col] * 100,
+                fig.add_trace(go.Scatter(x=aligned_scores["score"], y=aligned_scores[ret_col] * 100,
                     mode="markers", name="All returns",
                     marker=dict(color=BLUE, size=4, opacity=0.3)), row=2, col=1)
                 fig.add_hline(y=0, line_dash="dash", line_color="#9AA7B2", row=2, col=1)

@@ -20,7 +20,7 @@ from src.dashboard import (
     load_dashboard_data,
     sample_for_chart,
 )
-from src.models.evaluator import forecast_metrics
+from src.models.evaluator import forecast_metrics, one_step_naive_forecast
 
 
 st.set_page_config(page_title="Forecasts", page_icon="⌁", layout="wide")
@@ -108,11 +108,12 @@ with control:
     )
     st.caption(f"Observed target: `{target_column}`")
     forecast_points = st.slider(
-        "Maximum evaluation points",
+        "Maximum plotted points",
         min_value=100,
         max_value=10000,
         value=min(5000, max(100, len(frame))),
         step=100,
+        help="Metrics use every valid row; this limit only reduces chart detail.",
     )
 
 feature_columns = split_metadata.get("feature_cols", [])
@@ -150,24 +151,39 @@ if work.empty:
     st.warning("No complete feature/target rows are available in this date range.")
     st.stop()
 
-sampled = sample_for_chart(work, forecast_points)
 try:
-    X_scaled = scaler.transform(sampled[feature_columns])
-    predictions = model.predict(X_scaled)
+    predictions = np.empty(len(work), dtype=float)
+    batch_size = 10000
+    for batch_start in range(0, len(work), batch_size):
+        batch_end = min(batch_start + batch_size, len(work))
+        X_scaled = scaler.transform(
+            work.iloc[batch_start:batch_end][feature_columns]
+        )
+        predictions[batch_start:batch_end] = np.asarray(
+            model.predict(X_scaled)
+        ).reshape(-1)
 except Exception as error:
     st.error("The model could not predict from the selected feature set.")
     st.exception(error)
     st.stop()
 
-predicted = pd.Series(np.asarray(predictions).reshape(-1), index=sampled.index, name="Forecast")
-observed = sampled[target_column].astype(float)
-naive = observed.shift(1)
+predicted = pd.Series(np.asarray(predictions).reshape(-1), index=work.index, name="Forecast")
+observed = work[target_column].astype(float)
+naive = pd.Series(one_step_naive_forecast(observed.to_numpy()), index=work.index)
 eval_mask = naive.notna()
 obs_eval = observed.loc[eval_mask]
 pred_eval = predicted.loc[eval_mask]
 naive_eval = naive.loc[eval_mask]
 metrics = forecast_metrics(obs_eval.to_numpy(), pred_eval.to_numpy(), naive_pred=naive_eval.to_numpy())
 naive_metrics = forecast_metrics(obs_eval.to_numpy(), naive_eval.to_numpy())
+
+sampled = sample_for_chart(work, forecast_points)
+predicted_plot = predicted.loc[sampled.index]
+naive_plot = naive.loc[sampled.index]
+plot_eval_index = sampled.index.intersection(obs_eval.index)
+plot_obs_eval = observed.loc[plot_eval_index]
+plot_pred_eval = predicted.loc[plot_eval_index]
+plot_errors = plot_obs_eval - plot_pred_eval
 
 split_dates = {k: pd.to_datetime(split_metadata.get(k), errors="coerce", utc=True)
                for k in ("train_end", "val_end", "test_end") if split_metadata.get(k)}
@@ -202,11 +218,11 @@ tab1, tab2, tab3, tab4 = st.tabs(["📈 Replay", "🔍 Residuals", "🧠 SHAP Ex
 
 with tab1:
     figure = go.Figure()
-    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=observed, name="Observed",
+    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=sampled[target_column], name="Observed",
                                  mode="lines", line=dict(color=ACCENT, width=2)))
-    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=predicted, name="Model replay",
+    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=predicted_plot, name="Model replay",
                                  mode="lines", line=dict(color=BLUE, width=1.8, dash="dot")))
-    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=naive, name="Naive (t-1)",
+    figure.add_trace(go.Scatter(x=sampled[timestamp_column], y=naive_plot, name="Naive (t-1)",
                                  mode="lines", line=dict(color=PURPLE, width=1.4, dash="dash")))
     for label, key, color in [("Train end", "train_end", "#9AA7B2"), ("Val end", "val_end", "#D4B483"), ("Test end", "test_end", CORAL)]:
         ts = split_dates.get(key)
@@ -239,34 +255,33 @@ with tab1:
     st.plotly_chart(figure, use_container_width=True, config={"displaylogo": False})
 
     st.markdown("#### Error distribution")
-    errors = obs_eval - pred_eval
     error_fig = go.Figure()
-    error_fig.add_trace(go.Histogram(x=errors, nbinsx=50, name="Prediction error",
+    error_fig.add_trace(go.Histogram(x=plot_errors, nbinsx=50, name="Prediction error",
                                       marker_color=ACCENT, opacity=0.8))
     error_fig.add_vline(x=0, line_dash="dash", line_color="#9AA7B2")
-    error_fig.add_vline(x=errors.mean(), line_dash="dot", line_color=CORAL,
-                        annotation_text=f"Mean: {errors.mean():.4f}")
+    error_fig.add_vline(x=plot_errors.mean(), line_dash="dot", line_color=CORAL,
+                        annotation_text=f"Mean: {plot_errors.mean():.4f}")
     error_fig.update_layout(template=chart_template(), height=300, margin=dict(l=12, r=12, t=25, b=12),
                             xaxis_title="Error (obs - pred)", yaxis_title="Frequency", showlegend=False)
     st.plotly_chart(error_fig, use_container_width=True, config={"displaylogo": False})
 
 with tab2:
-    residuals = (obs_eval - pred_eval)
+    residuals = plot_errors
     res_fig = make_subplots(rows=2, cols=2, column_widths=[0.6, 0.4], row_heights=[0.6, 0.4],
                             subplot_titles=("Residuals over time", "Predicted vs Actual",
                                             "Residual distribution", "Q-Q plot"),
                             specs=[[{"secondary_y": False}, {"secondary_y": False}],
                                    [{"secondary_y": False}, {"secondary_y": False}]])
     
-    res_fig.add_trace(go.Scatter(x=sampled.loc[obs_eval.index, timestamp_column], y=residuals,
+    res_fig.add_trace(go.Scatter(x=work.loc[plot_eval_index, timestamp_column], y=residuals,
                                  mode="lines", name="Residual", line=dict(color=CORAL, width=1.2)), row=1, col=1)
     res_fig.add_hline(y=0, line_dash="dot", line_color="#9AA7B2", row=1, col=1)
     
-    res_fig.add_trace(go.Scatter(x=obs_eval, y=pred_eval, mode="markers", name="Pred vs actual",
+    res_fig.add_trace(go.Scatter(x=plot_obs_eval, y=plot_pred_eval, mode="markers", name="Pred vs actual",
                                  marker=dict(color=BLUE, size=5, opacity=0.5, line=dict(width=0))), row=1, col=2)
-    if len(obs_eval):
-        lo = float(min(obs_eval.min(), pred_eval.min()))
-        hi = float(max(obs_eval.max(), pred_eval.max()))
+    if len(plot_obs_eval):
+        lo = float(min(plot_obs_eval.min(), plot_pred_eval.min()))
+        hi = float(max(plot_obs_eval.max(), plot_pred_eval.max()))
         res_fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines", name="Ideal",
                                      line=dict(color="#9AA7B2", dash="dot")), row=1, col=2)
     

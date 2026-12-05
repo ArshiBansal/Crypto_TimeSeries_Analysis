@@ -123,18 +123,13 @@ with tab2:
                     if len(merged) >= 10:
                         pred = pd.to_numeric(merged["cond_vol"], errors="coerce").to_numpy(dtype=float)
                         truth = pd.to_numeric(merged[realized_col], errors="coerce").to_numpy(dtype=float)
-                        pred_cmp = pred.copy()
-                        if np.nanmedian(truth) > 0 and np.nanmedian(pred) > 0:
-                            scale = np.nanmedian(truth) / np.nanmedian(pred)
-                            if 0.2 < scale < 5:
-                                pred_cmp = pred * scale
-                        vm = volatility_metrics(truth, np.abs(pred_cmp))
+                        vm = volatility_metrics(truth, np.abs(pred))
                         
-                        st.markdown("#### GARCH vs Realized Volatility Comparison")
+                        st.markdown("#### GARCH vs Realized Volatility (unscaled diagnostic)")
                         comp_fig = go.Figure()
                         comp_fig.add_trace(go.Scatter(x=merged["timestamp"], y=truth, name=realized_col,
                                                       mode="lines", line=dict(color=ACCENT, width=1.6)))
-                        comp_fig.add_trace(go.Scatter(x=merged["timestamp"], y=pred_cmp, name="GARCH (scaled)",
+                        comp_fig.add_trace(go.Scatter(x=merged["timestamp"], y=pred, name="GARCH (raw units)",
                                                       mode="lines", line=dict(color=BLUE, width=1.6, dash="dot")))
                         comp_fig.update_layout(template=chart_template(), height=350,
                                               margin=dict(l=12, r=12, t=25, b=12), hovermode="x unified",
@@ -147,15 +142,19 @@ with tab2:
                         cols[1].metric("MAE", f"{vm['mae']:.4g}" if np.isfinite(vm.get('mae', np.nan)) else "—")
                         cols[2].metric("RMSE", f"{vm['rmse']:.4g}" if np.isfinite(vm.get('rmse', np.nan)) else "—")
                         cols[3].metric("QLIKE", f"{vm['qlike']:.4g}" if np.isfinite(vm.get('qlike', np.nan)) else "—",
-                                       help="QLIKE is preferred for volatility forecast comparison on positive values.")
-                        st.caption("Comparison is diagnostic only (proxy realized vol and possible scale/unit differences).")
+                                       help="QLIKE is preferred for volatility comparison on positive values; these values are unscaled.")
+                        st.caption(
+                            "No scale is fitted on this comparison window. The exported GARCH series was fit "
+                            "in-sample on training data; these are descriptive metrics, not independent "
+                            "forecast validation. Confirm that its units match the selected realized-volatility proxy."
+                        )
                         
                         scatter_fig = go.Figure()
-                        scatter_fig.add_trace(go.Scatter(x=truth, y=pred_cmp, mode="markers",
+                        scatter_fig.add_trace(go.Scatter(x=truth, y=pred, mode="markers",
                                                          marker=dict(color=BLUE, size=5, opacity=0.5),
                                                          name="Observations"))
-                        lo = min(truth.min(), pred_cmp.min())
-                        hi = max(truth.max(), pred_cmp.max())
+                        lo = min(truth.min(), pred.min())
+                        hi = max(truth.max(), pred.max())
                         scatter_fig.add_trace(go.Scatter(x=[lo, hi], y=[lo, hi], mode="lines",
                                                          line=dict(color="#9AA7B2", dash="dot"), name="Ideal"))
                         scatter_fig.update_layout(template=chart_template(), height=350,
