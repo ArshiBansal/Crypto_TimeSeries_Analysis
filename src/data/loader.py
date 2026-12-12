@@ -17,6 +17,7 @@ Secondary: lanasx3/crypto-market-datasets
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import yaml
 import pandas as pd
 from datasets import load_dataset, IterableDataset, Dataset
@@ -29,6 +30,10 @@ _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
 def _load_cfg(config_path: str = _DEFAULT_CONFIG) -> dict:
     with open(config_path, "r") as f:
         return yaml.safe_load(f)["datasets"]
+
+
+def _revision(cfg: dict, env_name: str) -> str | None:
+    return os.getenv(env_name) or cfg.get("revision")
 
 
 # ── Primary Dataset ───────────────────────────────────────────────────────────
@@ -59,6 +64,7 @@ def load_primary_dataset(
     dataset = load_dataset(
         cfg["repo_id"],
         split=cfg.get("split", "train"),
+        revision=_revision(cfg, "HF_DATASET_REVISION"),
         streaming=streaming,
         trust_remote_code=cfg.get("trust_remote_code", False),
     )
@@ -95,6 +101,7 @@ def primary_to_pandas(
         ds = load_dataset(
             cfg["repo_id"],
             split=cfg.get("split", "train"),
+            revision=_revision(cfg, "HF_DATASET_REVISION"),
             streaming=True,
             trust_remote_code=cfg.get("trust_remote_code", False),
         )
@@ -105,6 +112,7 @@ def primary_to_pandas(
         ds = load_dataset(
             cfg["repo_id"],
             split=cfg.get("split", "train"),
+            revision=_revision(cfg, "HF_DATASET_REVISION"),
             streaming=False,
             trust_remote_code=cfg.get("trust_remote_code", False),
         )
@@ -147,6 +155,7 @@ def load_secondary_dataset(
         cfg["repo_id"],
         name=resolved_name,
         split=cfg.get("split", "train"),
+        revision=_revision(cfg, "HF_SECONDARY_DATASET_REVISION"),
         streaming=streaming,
         trust_remote_code=cfg.get("trust_remote_code", False),
     )
@@ -174,6 +183,7 @@ def secondary_to_pandas(
 
     common_kwargs: dict = dict(
         split=cfg.get("split", "train"),
+        revision=_revision(cfg, "HF_SECONDARY_DATASET_REVISION"),
         trust_remote_code=cfg.get("trust_remote_code", False),
     )
 

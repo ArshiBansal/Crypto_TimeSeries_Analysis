@@ -19,15 +19,8 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
     """
     Build (or retrieve) a SparkSession using settings in pipeline.yaml.
 
-    On Windows it is common for multiple Java versions to coexist and for the
-    system PATH (or VS Code / Jupyter's inherited environment) to resolve a
-    newer, PySpark-incompatible Java instead of Java 17.  Set ``java_home``
-    in the ``spark:`` section of pipeline.yaml to pin the correct JDK:
-
-        spark:
-          java_home: "C:\\\\Program Files\\\\Java\\\\jdk-17"
-
-    PySpark 4.x supports Java 17 and Java 21 only.
+    Java is resolved from the active ``JAVA_HOME`` first, then the optional
+    ``spark.java_home`` config value, then the system PATH.
 
     Parameters
     ----------
@@ -41,15 +34,16 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
     with open(config_path, "r") as f:
         cfg = yaml.safe_load(f)["spark"]
 
-    # ── Pin JAVA_HOME if specified in config ──────────────────────────────
-    java_home = cfg.get("java_home")
+    java_home = os.environ.get("JAVA_HOME") or cfg.get("java_home")
     if java_home:
         java_home = str(java_home).strip()
-        os.environ["JAVA_HOME"] = java_home
-        # Prepend the bin dir so this java.exe wins over any PATH entry
+        if not _Path(java_home).is_dir():
+            raise FileNotFoundError(f"JAVA_HOME does not exist: {java_home}")
+        os.environ.setdefault("JAVA_HOME", java_home)
         bin_dir = str(_Path(java_home) / "bin")
-        os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-        print(f"[spark_session] JAVA_HOME pinned → {java_home}")
+        path_entries = os.environ.get("PATH", "").split(os.pathsep)
+        if bin_dir not in path_entries:
+            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     else:
         # Warn if the active Java is not 17 or 21
         import subprocess, re
@@ -73,13 +67,23 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
                 "Spark will report any Java startup issue."
             )
 
+    spark_config = dict(cfg.get("config", {}))
+    for env_name, config_name in (
+        ("SPARK_DRIVER_MEMORY", "spark.driver.memory"),
+        ("SPARK_EXECUTOR_MEMORY", "spark.executor.memory"),
+        ("SPARK_SQL_SHUFFLE_PARTITIONS", "spark.sql.shuffle.partitions"),
+    ):
+        if os.getenv(env_name):
+            spark_config[config_name] = os.environ[env_name]
+
     builder = (
         SparkSession.builder.appName(cfg["app_name"])
         .master(cfg["master"])
     )
-    for key, value in cfg.get("config", {}).items():
+    for key, value in spark_config.items():
         builder = builder.config(key, value)
 
     spark = builder.getOrCreate()
+    spark.conf.set("spark.sql.session.timeZone", "UTC")
     spark.sparkContext.setLogLevel("WARN")
     return spark

@@ -16,6 +16,7 @@ from __future__ import annotations
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.types import TimestampType
+from pyspark.sql.window import Window
 
 
 def standardise_timestamps(
@@ -45,6 +46,10 @@ def standardise_timestamps(
     -------
     DataFrame with ``ts_col`` replaced by a UTC TimestampType column.
     """
+    if ts_col not in df.columns:
+        raise ValueError(f"Timestamp column '{ts_col}' is missing.")
+    if unit not in {"ms", "s"}:
+        raise ValueError("unit must be 'ms' or 's'.")
     col_type = dict(df.dtypes).get(ts_col, "string")
 
     if col_type in ("string", "timestamp"):
@@ -85,6 +90,9 @@ def clean_and_align(
     Cleaned, sorted DataFrame.
     """
     subset_dedup = subset_dedup or [ts_col]
+    missing_columns = set(subset_dedup).difference(df.columns)
+    if missing_columns:
+        raise ValueError(f"Deduplication columns are missing: {sorted(missing_columns)}")
     ohlcv_cols = [column for column in ("open", "high", "low", "close", "volume") if column in df.columns]
     work = df.filter(F.col(ts_col).isNotNull())
     if ohlcv_cols:
@@ -92,12 +100,16 @@ def clean_and_align(
         for column in ohlcv_cols:
             any_value_present = any_value_present | F.col(column).isNotNull()
         work = work.filter(any_value_present)
-    df = (
-        work
-          .dropDuplicates(subset_dedup)
-          .orderBy(ts_col)
-    )
-    return df
+    ordering_columns = sorted(column for column in df.columns if column not in subset_dedup)
+    ordering = [F.col(column).asc_nulls_first() for column in ordering_columns]
+    dedup_window = Window.partitionBy(*subset_dedup).orderBy(*ordering) if ordering else None
+    if dedup_window is not None:
+        work = (
+            work.withColumn("__dedup_row", F.row_number().over(dedup_window))
+            .filter(F.col("__dedup_row") == 1)
+            .drop("__dedup_row")
+        )
+    return work.orderBy(ts_col)
 
 
 def report_gaps(

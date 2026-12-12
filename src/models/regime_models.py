@@ -16,6 +16,7 @@ import numpy as np
 from pathlib import Path
 from sklearn.mixture import GaussianMixture
 from hmmlearn.hmm import GaussianHMM
+from src.paths import resolve_configured_path
 
 
 def _coerce_2d(X: np.ndarray) -> np.ndarray:
@@ -93,7 +94,9 @@ def fit_gmm(
         cfg = yaml.safe_load(f)
 
     gmm_cfg = cfg["models"]["gmm"]
-    art_dir = Path(cfg["artifacts"]["models_dir"])
+    art_dir = resolve_configured_path(
+        cfg, "artifacts", "models_dir", _PROJECT_ROOT
+    )
     art_dir.mkdir(parents=True, exist_ok=True)
 
     X_train = _coerce_2d(X_train)
@@ -131,7 +134,9 @@ def fit_hmm(
         cfg = yaml.safe_load(f)
 
     hmm_cfg = cfg["models"]["hmm"]
-    art_dir = Path(cfg["artifacts"]["models_dir"])
+    art_dir = resolve_configured_path(
+        cfg, "artifacts", "models_dir", _PROJECT_ROOT
+    )
     art_dir.mkdir(parents=True, exist_ok=True)
 
     X_train = _coerce_2d(X_train)

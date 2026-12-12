@@ -18,6 +18,7 @@ import pandas as pd
 import lightgbm as lgb
 from pathlib import Path
 from sklearn.preprocessing import StandardScaler
+from src.paths import resolve_configured_path
 
 
 def train_lgbm(
@@ -49,7 +50,9 @@ def train_lgbm(
         cfg = yaml.safe_load(f)
 
     lgbm_cfg = cfg["models"]["lightgbm"]
-    art_dir   = Path(cfg["artifacts"]["models_dir"])
+    art_dir   = resolve_configured_path(
+        cfg, "artifacts", "models_dir", _PROJECT_ROOT
+    )
     art_dir.mkdir(parents=True, exist_ok=True)
 
     # Fit scaler on training data ONLY

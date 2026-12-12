@@ -69,19 +69,36 @@ def fit_garch(
     if clean.empty:
         raise ValueError("train series has no valid observations for GARCH fitting.")
 
-    am = arch_model(clean * 100, vol=vol, p=p, q=q, dist=dist)
+    return_std = float(clean.std(ddof=0))
+    if not np.isfinite(return_std) or return_std <= np.finfo(float).eps:
+        raise ValueError("train series must have finite, non-zero variance for GARCH fitting.")
+    scale_factor = 1.0 / return_std
+    scaled_returns = clean * scale_factor
+
+    am = arch_model(scaled_returns, vol=vol, p=p, q=q, dist=dist, rescale=False)
     res = am.fit(disp="off")
+    if res.convergence_flag != 0:
+        raise RuntimeError(
+            "GARCH optimizer did not converge "
+            f"(code {res.convergence_flag}): {res.optimization_result.message}"
+        )
     forecast = res.forecast(horizon=forecast_horizon, reindex=False)
-    vol_forecast = np.sqrt(np.asarray(forecast.variance.values[-1], dtype=float)) / 100
+    vol_forecast = (
+        np.sqrt(np.asarray(forecast.variance.values[-1], dtype=float)) / scale_factor
+    )
+    conditional_vol = res.conditional_volatility / scale_factor
+    if not np.isfinite(np.asarray(conditional_vol, dtype=float)).all():
+        raise RuntimeError("GARCH produced non-finite conditional volatility values.")
     return {
         "model": am,
         "result": res,
-        "conditional_vol": res.conditional_volatility / 100,
+        "conditional_vol": conditional_vol,
         "variance_forecast": vol_forecast,
         "aic": float(res.aic),
         "bic": float(res.bic),
         "distribution": dist,
         "vol_model": vol,
+        "scale_factor": scale_factor,
     }
 
 

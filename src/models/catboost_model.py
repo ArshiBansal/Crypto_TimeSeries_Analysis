@@ -16,6 +16,7 @@ import pandas as pd
 from pathlib import Path
 from catboost import CatBoostRegressor, CatBoostClassifier, Pool
 from sklearn.preprocessing import StandardScaler
+from src.paths import resolve_configured_path
 
 
 def train_catboost(
@@ -45,7 +46,9 @@ def train_catboost(
         cfg = yaml.safe_load(f)
 
     cb_cfg  = cfg["models"]["catboost"]
-    art_dir = Path(cfg["artifacts"]["models_dir"])
+    art_dir = resolve_configured_path(
+        cfg, "artifacts", "models_dir", _PROJECT_ROOT
+    )
     art_dir.mkdir(parents=True, exist_ok=True)
 
     scaler = StandardScaler()

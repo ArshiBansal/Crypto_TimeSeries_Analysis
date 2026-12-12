@@ -74,6 +74,22 @@ def build_feature_pipeline(
         raise ValueError("features.target_horizon must be at least 1.")
     if not math.isfinite(ann_factor) or ann_factor <= 0:
         raise ValueError("ann_factor must be a finite positive number.")
+    if ts_col not in df.columns or close_col not in df.columns:
+        raise ValueError(
+            f"Feature input must contain timestamp '{ts_col}' and close '{close_col}'."
+        )
+    if df.filter(F.col(ts_col).isNull()).limit(1).count():
+        raise ValueError(f"Timestamp column '{ts_col}' contains null values.")
+    if (
+        df.groupBy(ts_col)
+        .count()
+        .filter(F.col("count") > 1)
+        .limit(1)
+        .count()
+    ):
+        raise ValueError(
+            f"Timestamp column '{ts_col}' must be unique before feature engineering."
+        )
     has_ohlc = all(c in df.columns for c in ["open", "high", "low", "close"])
 
     # Step 0 – Cast any string-typed numeric columns to DoubleType.
@@ -116,14 +132,18 @@ def build_feature_pipeline(
             rolling_windows=rolling_windows,
         )
 
-    # Step 5 – Target label (future log-return; NO look-ahead in features)
+    # Step 5 – Horizon return from close[t] to close[t + horizon].
     w_order = Window.orderBy(ts_col)
     df = df.withColumn(
         f"target_log_return_{target_horizon}",
-        F.lead("log_return", target_horizon).over(w_order),
+        F.when(
+            (F.col(close_col) > 0)
+            & (F.lead(close_col, target_horizon).over(w_order) > 0),
+            F.log(F.lead(close_col, target_horizon).over(w_order) / F.col(close_col)),
+        ).otherwise(F.lit(None).cast("double")),
     )
 
-    # Step 6 – Drop rows with nulls in target (last `target_horizon` rows)
+    # Step 6 – Drop rows without a valid future close (last `target_horizon` rows).
     df = df.filter(F.col(f"target_log_return_{target_horizon}").isNotNull())
 
     return df

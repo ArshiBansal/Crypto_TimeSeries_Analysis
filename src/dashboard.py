@@ -3,15 +3,56 @@
 from __future__ import annotations
 
 import math
+import os
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
+from src.data.manifest import MANIFEST_NAME, validate_run_manifest
+
 
 ROOT = Path(__file__).resolve().parents[1]
-PROCESSED_DIR = ROOT / "processed"
-ARTIFACTS_DIR = ROOT / "artifacts"
+
+
+def _configured_dir(environment_name: str, default: str) -> Path:
+    configured = Path(os.getenv(environment_name, default)).expanduser()
+    return (configured if configured.is_absolute() else ROOT / configured).resolve()
+
+
+PROCESSED_DIR = _configured_dir("PROCESSED_DIR", "processed")
+ARTIFACTS_DIR = _configured_dir("ARTIFACTS_DIR", "artifacts")
+REPORTS_DIR = _configured_dir("REPORTS_DIR", "reports")
+
+REQUIRED_ARTIFACTS = {
+    "prepared_dataset": {
+        "directory": PROCESSED_DIR,
+        "pattern": "*.parquet",
+        "description": "At least one readable Parquet dataset with a timestamp column.",
+    }
+}
+OPTIONAL_ARTIFACTS = {
+    "forecast_metrics": {
+        "path": REPORTS_DIR / "metrics" / "forecast_metrics.csv",
+        "columns": ("model", "partition", "mae", "rmse"),
+    },
+    "garch_cond_vol": {
+        "path": ARTIFACTS_DIR / "models" / "garch_cond_vol.csv",
+        "columns": ("timestamp", "cond_vol"),
+    },
+    "anomaly_scores": {
+        "path": ARTIFACTS_DIR / "models" / "anomaly_scores.csv",
+        "columns": ("timestamp", "score"),
+    },
+    "changepoints": {
+        "path": ARTIFACTS_DIR / "models" / "changepoints.csv",
+        "columns": ("timestamp",),
+    },
+    "matrix_profile": {
+        "path": ARTIFACTS_DIR / "models" / "matrix_profile.csv",
+        "columns": ("timestamp", "matrix_profile"),
+    },
+}
 
 ACCENT = "#6CB6AD"
 BLUE = "#83A9D4"
@@ -20,7 +61,10 @@ CORAL = "#D98E87"
 
 
 def _file_cache_signature(path: str) -> tuple[int, int, int]:
-    stat = Path(path).stat()
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Artifact file does not exist: {file_path}")
+    stat = file_path.stat()
     return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
 
 
@@ -38,14 +82,89 @@ def _load_csv_cached(
     return pd.read_csv(path)
 
 
-def load_parquet(path: str) -> pd.DataFrame:
-    """Load and cache a Parquet file, refreshing the cache when it changes."""
-    return _load_parquet_cached(path, *_file_cache_signature(path))
+class ArtifactLoadError(ValueError):
+    """Raised when an exported artifact cannot be read or does not match schema."""
 
 
-def load_csv(path: str) -> pd.DataFrame:
-    """Load and cache a CSV file, refreshing the cache when it changes."""
-    return _load_csv_cached(path, *_file_cache_signature(path))
+def validate_frame_schema(
+    frame: pd.DataFrame,
+    required_columns: tuple[str, ...] | list[str],
+    artifact_path: str | Path,
+) -> None:
+    """Raise a contextual error when an artifact omits its declared columns."""
+    missing = sorted(set(required_columns).difference(frame.columns))
+    if missing:
+        raise ArtifactLoadError(
+            f"Artifact `{artifact_path}` is missing required columns: {', '.join(missing)}."
+        )
+
+
+def load_parquet(
+    path: str,
+    required_columns: tuple[str, ...] | list[str] = (),
+) -> pd.DataFrame:
+    """Load and cache Parquet data, checking file presence and its declared schema."""
+    try:
+        frame = _load_parquet_cached(path, *_file_cache_signature(path))
+    except Exception as error:
+        raise ArtifactLoadError(f"Could not read Parquet artifact `{path}`: {error}") from error
+    validate_frame_schema(frame, required_columns, path)
+    return frame
+
+
+def load_csv(
+    path: str,
+    required_columns: tuple[str, ...] | list[str] = (),
+) -> pd.DataFrame:
+    """Load and cache CSV data, checking file presence and its declared schema."""
+    try:
+        frame = _load_csv_cached(path, *_file_cache_signature(path))
+    except Exception as error:
+        raise ArtifactLoadError(f"Could not read CSV artifact `{path}`: {error}") from error
+    validate_frame_schema(frame, required_columns, path)
+    return frame
+
+
+def artifact_health() -> dict[str, object]:
+    """Summarize declared dashboard inputs and run-manifest freshness."""
+    parquet_files = sorted(PROCESSED_DIR.glob("*.parquet")) if PROCESSED_DIR.exists() else []
+    manifest = validate_run_manifest(
+        PROCESSED_DIR / MANIFEST_NAME,
+        ROOT,
+        ROOT / "configs" / "pipeline.yaml",
+    )
+    missing_optional = [
+        name
+        for name, declaration in OPTIONAL_ARTIFACTS.items()
+        if not declaration["path"].is_file()
+    ]
+    return {
+        "has_required_data": bool(parquet_files),
+        "missing_optional": missing_optional,
+        "manifest": manifest,
+    }
+
+
+def _show_artifact_health() -> None:
+    health = artifact_health()
+    manifest = health["manifest"]
+    if manifest["status"] != "current":
+        if manifest["status"] == "missing":
+            st.warning(
+                "No run manifest is available; artifact freshness and source "
+                "provenance cannot be verified."
+            )
+        else:
+            st.warning(
+                "Generated artifacts are stale or the run manifest is invalid."
+            )
+        for warning in manifest["warnings"]:
+            st.caption(warning)
+    missing_optional = health["missing_optional"]
+    if missing_optional:
+        st.caption(
+            "Optional exports not found: " + ", ".join(missing_optional) + "."
+        )
 
 
 def align_anomaly_scores(
@@ -191,6 +310,7 @@ def sample_for_chart(frame: pd.DataFrame, limit: int = 5000) -> pd.DataFrame:
 def load_dashboard_data() -> tuple[pd.DataFrame, str]:
     """Render global controls and publish the selected frame to session state."""
     with st.sidebar:
+        _show_artifact_health()
 
         parquet_files = (
             sorted(PROCESSED_DIR.glob("*.parquet"))

@@ -8,11 +8,36 @@ from __future__ import annotations
 
 import yaml
 import datetime
+import os
 from pathlib import Path
 
 # Always resolve relative to project root (this file lives at src/models/)
 _PROJECT_ROOT    = Path(__file__).resolve().parent.parent.parent
 EXPERIMENTS_FILE = str(_PROJECT_ROOT / "configs" / "experiments.yaml")
+
+
+def _portable_artifact_path(artifact_path: str) -> str:
+    path = Path(artifact_path).expanduser()
+    if not path.is_absolute():
+        return path.as_posix()
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(_PROJECT_ROOT).as_posix()
+    except ValueError:
+        configured_artifacts = os.getenv("ARTIFACTS_DIR")
+        if configured_artifacts:
+            root = Path(configured_artifacts).expanduser()
+            if not root.is_absolute():
+                root = _PROJECT_ROOT / root
+            try:
+                relative = resolved.relative_to(root.resolve())
+                return "${ARTIFACTS_DIR}/" + relative.as_posix()
+            except ValueError:
+                pass
+        parts = resolved.parts
+        if "artifacts" in parts:
+            return Path(*parts[parts.index("artifacts"):]).as_posix()
+        return path.name
 
 
 def log_run(
@@ -60,7 +85,7 @@ def log_run(
         "val_end": val_end,
         "test_end": test_end,
         "metrics": metrics,
-        "artifact_path": artifact_path,
+        "artifact_path": _portable_artifact_path(artifact_path),
         "notes": notes,
         "logged_at": logged_at.isoformat(),
     }
