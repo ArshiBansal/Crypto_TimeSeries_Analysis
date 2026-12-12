@@ -1,6 +1,7 @@
 """Forecast diagnostics using exported, trusted model artifacts with SHAP explainability."""
 
 import json
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -11,20 +12,19 @@ from plotly.subplots import make_subplots
 
 from src.dashboard import (
     ACCENT,
+    ARTIFACTS_DIR,
     BLUE,
     CORAL,
-    PURPLE,
-    ARTIFACTS_DIR,
     PROCESSED_DIR,
+    PURPLE,
     REPORTS_DIR,
     apply_app_style,
     chart_template,
-    load_dashboard_data,
     load_csv,
+    load_dashboard_data,
     sample_for_chart,
 )
 from src.models.evaluator import forecast_metrics, one_step_naive_forecast
-
 
 st.set_page_config(page_title="Forecasts", page_icon="⌁", layout="wide")
 frame, timestamp_column = load_dashboard_data()

@@ -7,15 +7,14 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
-from scipy.stats import norm
 
 from src.dashboard import (
     ACCENT,
     ARTIFACTS_DIR,
-    ArtifactLoadError,
     BLUE,
     CORAL,
     PURPLE,
+    ArtifactLoadError,
     align_anomaly_scores,
     apply_app_style,
     chart_template,

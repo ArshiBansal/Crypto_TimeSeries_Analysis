@@ -8,10 +8,10 @@ from plotly.subplots import make_subplots
 
 from src.dashboard import (
     ACCENT,
+    ARTIFACTS_DIR,
     BLUE,
     CORAL,
     PURPLE,
-    ARTIFACTS_DIR,
     ArtifactLoadError,
     apply_app_style,
     chart_template,
@@ -20,7 +20,6 @@ from src.dashboard import (
     sample_for_chart,
 )
 from src.models.evaluator import volatility_metrics
-
 
 st.set_page_config(page_title="Risk & Volatility", page_icon="~", layout="wide")
 frame, timestamp_column = load_dashboard_data()

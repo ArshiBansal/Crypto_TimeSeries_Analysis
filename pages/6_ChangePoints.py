@@ -4,15 +4,14 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
-from scipy.stats import norm
 
 from src.dashboard import (
     ACCENT,
     ARTIFACTS_DIR,
-    ArtifactLoadError,
     BLUE,
     CORAL,
     PURPLE,
+    ArtifactLoadError,
     apply_app_style,
     chart_template,
     load_csv,
@@ -215,7 +214,7 @@ with tab3:
             pre = series[(series[timestamp_column] > prev_pt) & (series[timestamp_column] <= pt)][summary_col]
             post = series[(series[timestamp_column] > pt) & (series[timestamp_column] <= next_pt)][summary_col]
             if len(pre) >= 3 and len(post) >= 3:
-                from scipy.stats import ttest_ind, mannwhitneyu
+                from scipy.stats import mannwhitneyu, ttest_ind
                 t_stat, t_p = ttest_ind(pre, post, equal_var=False)
                 u_stat, u_p = mannwhitneyu(pre, post, alternative="two-sided")
                 summaries.append({
