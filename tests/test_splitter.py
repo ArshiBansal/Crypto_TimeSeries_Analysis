@@ -5,6 +5,8 @@ Smoke tests for src/models/splitter.py chronological split logic.
 Verifies: no shuffling, correct ratios, contiguous partitions.
 """
 
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -99,15 +101,20 @@ def test_split_rejects_duplicate_timestamps():
 
 def test_spark_split_uses_exact_row_boundaries_and_horizon_purge():
     pytest.importorskip("pyspark")
-    from pyspark.sql import SparkSession
+    original_spark_home = os.environ.pop("SPARK_HOME", None)
+    original_master = os.environ.get("SPARK_MASTER")
+    os.environ["SPARK_MASTER"] = "local[1]"
+    from src.data.spark_session import get_spark
 
-    spark = (
-        SparkSession.builder.master("local[1]")
-        .appName("crypto-timeseries-split-tests")
-        .config("spark.ui.enabled", "false")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
+    try:
+        spark = get_spark()
+    finally:
+        if original_spark_home is not None:
+            os.environ["SPARK_HOME"] = original_spark_home
+        if original_master is None:
+            os.environ.pop("SPARK_MASTER", None)
+        else:
+            os.environ["SPARK_MASTER"] = original_master
     frame = spark.createDataFrame(
         [
             (pd.Timestamp("2024-01-01", tz="UTC").to_pydatetime()

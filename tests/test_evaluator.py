@@ -9,12 +9,11 @@ import numpy as np
 import pytest
 
 from src.models.evaluator import (
+    anomaly_metrics,
     forecast_metrics,
     one_step_naive_forecast,
     volatility_metrics,
-    anomaly_metrics,
 )
-
 
 # ── forecast_metrics ─────────────────────────────────────────────────
 
@@ -119,6 +118,7 @@ def test_forecast_metrics_diebold_mariano():
 
 def test_regime_diagnostics_basic():
     from sklearn.mixture import GaussianMixture
+
     from src.models.regime_models import gmm_diagnostics
 
     X = np.array([[0.0], [0.1], [5.0], [5.1], [0.2], [4.9]])
@@ -144,3 +144,20 @@ def test_anomaly_metrics_aligns_before_filtering():
     labels = np.array([1, 1, 0, 1])
     result = anomaly_metrics(scores, labels, k=2)
     assert result["precision_at_k"] == pytest.approx(0.5)
+
+
+def test_garch_input_scaling_is_finite_and_reversible():
+    from src.models.baselines import _scale_garch_returns
+
+    returns = np.array([0.001, -0.002, 0.003, -0.001])
+    scaled, factor = _scale_garch_returns(returns)
+
+    assert scaled.std(ddof=0) == pytest.approx(1.0)
+    assert (scaled / factor).to_numpy() == pytest.approx(returns)
+
+
+def test_garch_rejects_constant_returns():
+    from src.models.baselines import _scale_garch_returns
+
+    with pytest.raises(ValueError, match="non-zero variance"):
+        _scale_garch_returns(np.ones(5) * 0.001)

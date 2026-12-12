@@ -1,6 +1,7 @@
 """Functional tests for forward targets and past-only Spark features."""
 
 import math
+import os
 
 import pandas as pd
 import pytest
@@ -8,15 +9,20 @@ import pytest
 
 def _spark_session():
     pytest.importorskip("pyspark")
-    from pyspark.sql import SparkSession
+    original_spark_home = os.environ.pop("SPARK_HOME", None)
+    original_master = os.environ.get("SPARK_MASTER")
+    os.environ["SPARK_MASTER"] = "local[1]"
+    from src.data.spark_session import get_spark
 
-    return (
-        SparkSession.builder.master("local[1]")
-        .appName("crypto-timeseries-pipeline-tests")
-        .config("spark.ui.enabled", "false")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
+    try:
+        return get_spark()
+    finally:
+        if original_spark_home is not None:
+            os.environ["SPARK_HOME"] = original_spark_home
+        if original_master is None:
+            os.environ.pop("SPARK_MASTER", None)
+        else:
+            os.environ["SPARK_MASTER"] = original_master
 
 
 def test_target_is_cumulative_return_to_configured_future_horizon(tmp_path):
