@@ -5,28 +5,28 @@
 
 # 1. Install dependencies
 install:
-	pip install -r requirements.txt
+	python -m pip install -r requirements.txt
 
 # 1b. Install research dependencies (notebooks + Spark + models)
 install-research:
-	pip install -r requirements-research.txt
+	python -m pip install -r requirements-research.txt
 
-# 2. Run all 4 notebooks in sequence (requires nbconvert + jupyter)
-#    Prerequisite: Java 17 or 21 on PATH (or set spark.java_home in configs/pipeline.yaml)
+# 2. Run the default 50,000-row sample through all 4 notebooks.
+#    Spark uses JAVA_HOME when set; see configs/.env.example.
 run:
-	@python scripts/prepare_data.py --full
+	@python scripts/prepare_data.py
 
-# 2b. Run notebooks only (alias for the provisioning script)
-run-notebooks:
+# 2b. Run all available source rows through the notebooks.
+run-full:
 	python scripts/prepare_data.py --full
 
-# 2c. Quick audit run (streaming sample, fast)
+# 2c. Override the sample size.
 run-audit:
-	python scripts/prepare_data.py
+	python scripts/prepare_data.py --sample-rows 10000
 
 # 3. Launch Streamlit dashboard
 app:
-	streamlit run Home.py
+	python -m streamlit run Home.py
 
 # 4. Open notebooks interactively
 nb:
@@ -34,7 +34,7 @@ nb:
 
 # 5. Run tests
 test:
-	pytest
+	python -m pytest -q
 
 # 6. Clean generated outputs (keeps src/ and notebooks/)
 clean:

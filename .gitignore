@@ -59,6 +59,7 @@ configs/*.local.yaml
 *.env
 .env.*
 configs/.env
+!configs/.env.example
 
 # ── OS ───────────────────────────────────────────────────────────────
 .DS_Store
