@@ -9,7 +9,7 @@
 [![Python](https://img.shields.io/badge/Python-3.10%2B-526F8F?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![App](https://img.shields.io/badge/App-Streamlit-527C83?style=flat-square&logo=streamlit&logoColor=white)](https://streamlit.io/)
 [![Data](https://img.shields.io/badge/Data-Parquet-6675A8?style=flat-square)](https://parquet.apache.org/)
-[![Tests](https://img.shields.io/badge/Tests-22%20passing-587F70?style=flat-square)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-pytest-587F70?style=flat-square)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-587F70?style=flat-square)](LICENSE)
 
 *Historical analysis · No live feeds · No trade execution*
@@ -60,7 +60,7 @@ Forecasts are compared with **naive and regularized-linear baselines** and check
 
 ## Data and notebook workflow
 
-Run the notebooks in order. The diagram shows the main path from input data to the dashboard exports.
+Run the notebooks in order, or use the provisioning script to execute them and write a run manifest. The default pipeline uses a bounded 50,000-row streaming sample; `--full` requests the complete configured source split.
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ python -m pip install -r requirements-research.txt
 python scripts/prepare_data.py --full
 ```
 
-`--no-notebooks` only creates the output directories. Spark-backed processing needs a compatible Java installation; see [`configs/pipeline.yaml`](configs/pipeline.yaml) for the configured Java path and Spark settings.
+`--no-notebooks` only creates the output directories. Spark-backed processing needs Java compatible with the installed PySpark version. Set `JAVA_HOME` in the environment rather than editing a machine-specific path into the project configuration.
 
 ## Dashboard
 
@@ -127,15 +127,26 @@ streamlit run Home.py
 
 The dashboard dependencies are intentionally smaller than the research environment. Research-only tools—including Spark, Hugging Face Datasets, `statsmodels`, `arch`, `stumpy`, `ruptures`, and SHAP—are listed in `requirements-research.txt`.
 
+Open the repository folder in VS Code. The workspace recommends the Python, Pylance, and Jupyter extensions and includes Tasks for tests, the dashboard, and sample/full pipeline runs. Tasks use the selected `python` on PATH; no editor-specific interpreter path or extra project technology is installed.
+
+To run the research pipeline, install the research requirements and execute the default sample:
+
+```powershell
+python -m pip install -r requirements-research.txt
+python scripts/prepare_data.py
+```
+
+Use `python scripts/prepare_data.py --full` for all available rows or `--sample-rows 10000` for a smaller check. Optional environment variables documented in [`configs/.env.example`](configs/.env.example) select Java/Spark settings, dataset revisions, and external output directories. Paths are not loaded from `.env` automatically; set them in the shell or VS Code environment before launching.
+
 ## Data source and provenance
 
-The pipeline fetches its primary BTC-USDT dataset from [Hugging Face](https://huggingface.co/datasets/WinkingFace/CryptoLM-Bitcoin-BTC-USDT), using the configured `train` split and an 800,000-row cap in notebook 01. The secondary `klines_spot` source is configured but not used in the primary notebook flow. Downloads are not included in this repository; a pipeline run requires access to the remote source.
+The pipeline fetches its primary BTC-USDT dataset from [Hugging Face](https://huggingface.co/datasets/WinkingFace/CryptoLM-Bitcoin-BTC-USDT), using the configured `train` split and a 50,000-row sample by default. Pass `--full` to materialize the complete split. The secondary `klines_spot` source is configured but not used in the primary notebook flow. The configured source revision defaults to `main`; set `HF_DATASET_REVISION` to select another Hub branch, tag, or commit. Downloads are not included in this repository; a pipeline run requires access to the remote source.
 
 One recorded audit covers 800,000 one-minute bars from 2017-08-18 to 2020-05-14 and reports gaps in the series. These figures describe that run only; check generated `processed/audit_meta.yaml` after refreshing the data. Review the upstream dataset's license and terms before redistribution. The repository's MIT license applies to project code, not external data.
 
 ## Artifacts and reproducibility
 
-Prepared data and model outputs are **not bundled**. Generated directories and files are git-ignored; regenerate them after changing source code, configuration, or notebooks.
+Prepared data and model outputs are **not bundled**. Generated directories and files are git-ignored; regenerate them after changing source code, configuration, or notebooks. Successful runs write `processed/run_manifest.json` with the source revision, Git revision, Python and key package versions, configuration/dependency/code fingerprints, and generated-file metadata. The dashboard warns when the manifest is missing, malformed, or no longer matches the current source, configuration, or outputs.
 
 | Output group | Examples |
 |:--|:--|
@@ -156,7 +167,7 @@ Run the unit tests from the repository root:
 python -m pytest -q
 ```
 
-The current suite covers selected metric functions, feature-pipeline expectations, and chronological splitting. It does not replace re-running the notebooks, checking optional model artifacts, or validating the deployed dashboard with your data.
+The suite exercises Spark forward-horizon targets and timestamp cleaning when PySpark/Java are available, pandas and Spark chronological split boundaries with horizon purging, dashboard cache/schema behavior, and manifest validation. It does not require the remote dataset and does not replace a full notebook run or page-by-page validation against freshly generated artifacts.
 
 > [!CAUTION]
 > A notebook can finish while optional model sections are skipped because of convergence, memory, or data-alignment problems. Inspect notebook outputs and artifact timestamps; see [limitations](limitation.md#observed-validation-gaps).

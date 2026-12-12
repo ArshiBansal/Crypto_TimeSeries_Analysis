@@ -7,6 +7,10 @@ the analysis pages from the sibling `pages/` directory.
 
 The app reads prepared Parquet data from `processed/` and optional exported
 artifacts from `artifacts/` and `reports/` (all git-ignored, not bundled).
+The dashboard declares a prepared timestamped Parquet dataset as its global
+required input; the other exports below are page-specific optional artifacts.
+Each optional CSV loader validates the columns it needs and displays a clear
+error instead of silently treating malformed data as a valid result.
 
 - **Minimum for analytics:** at least one readable Parquet file with a
   timestamp column in `processed/` (e.g. `btc_features.parquet`).
@@ -31,6 +35,11 @@ artifacts from `artifacts/` and `reports/` (all git-ignored, not bundled).
 
 Pages degrade gracefully when data/artifacts are missing, but analyses are only
 meaningful with artifacts regenerated from the current code and notebooks.
+`processed/run_manifest.json` is written after a successful scripted run. It
+records the dataset source/revision, Git/Python/package versions, configuration
+and dependency fingerprints, source-code fingerprint, and generated-file
+metadata. The sidebar warns when the manifest is absent, invalid, or stale;
+optional exports remain optional and are listed when unavailable.
 
 ## Regenerating artifacts (local/research environment)
 
@@ -40,17 +49,25 @@ or use the helper:
 
 ```bash
 python -m pip install -r requirements-research.txt
-python scripts/prepare_data.py --full
+python scripts/prepare_data.py
 ```
 
 Notes:
 - `--no-notebooks` only creates directories.
-- Full Spark-backed processing requires a compatible Java installation as
-  configured in [`configs/pipeline.yaml`](configs/pipeline.yaml) (Spark/Java
-  paths are not modified by the script).
+- The default uses the configured 50,000-row streaming sample. Use
+  `--sample-rows N` for another bounded sample or `--full` to load the full
+  source split. `--full` and `--sample-rows` are mutually exclusive.
+- Spark uses the active `JAVA_HOME` environment variable or the optional
+  `spark.java_home` config setting. `SPARK_MASTER`,
+  `SPARK_DRIVER_MEMORY`, `SPARK_EXECUTOR_MEMORY`, and
+  `SPARK_SQL_SHUFFLE_PARTITIONS` are optional environment overrides; see
+  [`configs/.env.example`](configs/.env.example).
+- `PROCESSED_DIR`, `ARTIFACTS_DIR`, and `REPORTS_DIR` can relocate generated
+  outputs. Set them in the process environment before running the pipeline or
+  dashboard. The project does not automatically load `.env` files.
 - Re-run regeneration after changes to data schema, features, models, configs,
-  or notebooks; existing outputs in `processed/`, `artifacts/`, `reports/`, and
-  `configs/experiments.yaml` may be stale.
+  or notebooks. The run manifest detects code, configuration, dependency, and
+  output changes; an old run manifest does not make old outputs current.
 
 ## Streamlit Community Cloud
 
@@ -70,7 +87,7 @@ Notes:
 
 ```bash
 python -m pip install -r requirements.txt
-streamlit run Home.py
+python -m streamlit run Home.py
 ```
 
 ## Operational notes
