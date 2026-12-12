@@ -9,7 +9,20 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from scipy.stats import norm
 
-from src.dashboard import ACCENT, BLUE, CORAL, PURPLE, ROOT, align_anomaly_scores, apply_app_style, chart_template, load_csv, load_dashboard_data, sample_for_chart
+from src.dashboard import (
+    ACCENT,
+    ARTIFACTS_DIR,
+    ArtifactLoadError,
+    BLUE,
+    CORAL,
+    PURPLE,
+    align_anomaly_scores,
+    apply_app_style,
+    chart_template,
+    load_csv,
+    load_dashboard_data,
+    sample_for_chart,
+)
 
 st.set_page_config(page_title="Anomaly Review", page_icon="!", layout="wide")
 frame, timestamp_column = load_dashboard_data()
@@ -29,12 +42,16 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-scores_path = ROOT / "artifacts" / "models" / "anomaly_scores.csv"
+scores_path = ARTIFACTS_DIR / "models" / "anomaly_scores.csv"
 if not scores_path.exists():
     st.info("No anomaly score export is available. Run notebook 03 to generate it.")
     st.stop()
 
-scores = load_csv(str(scores_path))
+try:
+    scores = load_csv(str(scores_path), required_columns=("score",))
+except ArtifactLoadError as error:
+    st.error(str(error))
+    st.stop()
 ts_col = next((c for c in [timestamp_column, "timestamp", "datetime", "date", "time"] if c in scores.columns), None)
 if ts_col is None or "score" not in scores.columns:
     st.error("The anomaly score export must contain a timestamp column and `score`.")
@@ -252,8 +269,8 @@ with tab4:
     
     st.caption("Anomaly flags indicate statistical unusualness under one fitted model; they are not evidence of an error or a future event. Review sensitivity across thresholds.")
 
-mp_path = ROOT / "artifacts" / "models" / "matrix_profile.csv"
-mp_meta = ROOT / "artifacts" / "models" / "matrix_profile_meta.json"
+mp_path = ARTIFACTS_DIR / "models" / "matrix_profile.csv"
+mp_meta = ARTIFACTS_DIR / "models" / "matrix_profile_meta.json"
 if mp_path.exists():
     st.markdown("#### Matrix Profile (Motif/Discord, Exploratory)")
     try:

@@ -6,7 +6,19 @@ import streamlit as st
 from plotly.subplots import make_subplots
 from scipy.stats import norm
 
-from src.dashboard import ACCENT, BLUE, CORAL, PURPLE, ROOT, apply_app_style, chart_template, load_csv, load_dashboard_data, sample_for_chart
+from src.dashboard import (
+    ACCENT,
+    ARTIFACTS_DIR,
+    ArtifactLoadError,
+    BLUE,
+    CORAL,
+    PURPLE,
+    apply_app_style,
+    chart_template,
+    load_csv,
+    load_dashboard_data,
+    sample_for_chart,
+)
 
 st.set_page_config(page_title="Change Points", page_icon="#", layout="wide")
 frame, timestamp_column = load_dashboard_data()
@@ -26,7 +38,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-change_points_path = ROOT / "artifacts" / "models" / "changepoints.csv"
+change_points_path = ARTIFACTS_DIR / "models" / "changepoints.csv"
 if not change_points_path.exists():
     st.info("No change-point export is available. Run the CUSUM section in notebook 03 to generate `artifacts/models/changepoints.csv`.")
     st.stop()
@@ -39,6 +51,9 @@ except pd.errors.EmptyDataError:
 except pd.errors.ParserError as error:
     st.error("Could not parse the change-point export.")
     st.exception(error)
+    st.stop()
+except ArtifactLoadError as error:
+    st.error(str(error))
     st.stop()
 
 cp_ts_col = next((c for c in [timestamp_column, "timestamp", "datetime", "date", "time"] if c in change_points.columns), None)

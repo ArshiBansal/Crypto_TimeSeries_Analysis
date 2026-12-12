@@ -11,7 +11,19 @@ import yaml
 from plotly.subplots import make_subplots
 from scipy.stats import norm
 
-from src.dashboard import ACCENT, BLUE, CORAL, PURPLE, ROOT, apply_app_style, chart_template, load_dashboard_data, sample_for_chart
+from src.dashboard import (
+    ACCENT,
+    ARTIFACTS_DIR,
+    BLUE,
+    CORAL,
+    PROCESSED_DIR,
+    PURPLE,
+    REPORTS_DIR,
+    apply_app_style,
+    chart_template,
+    load_dashboard_data,
+    sample_for_chart,
+)
 
 st.set_page_config(page_title="Market Regimes", page_icon="*", layout="wide")
 frame, timestamp_column = load_dashboard_data()
@@ -31,14 +43,14 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-artifact_dir = ROOT / "artifacts" / "models"
+artifact_dir = ARTIFACTS_DIR / "models"
 model_paths = sorted([p for p in artifact_dir.glob("*.pkl") if "gmm" in p.stem.lower() or "hmm" in p.stem.lower()]) if artifact_dir.exists() else []
 if not model_paths:
     st.info("No regime model artifacts are available. Run notebook 03 to export GMM/HMM models.")
     st.stop()
 
-metadata_path = ROOT / "processed" / "split_meta.yaml"
-scaler_path = ROOT / "artifacts" / "scalers" / "regime_scaler.pkl"
+metadata_path = PROCESSED_DIR / "split_meta.yaml"
+scaler_path = ARTIFACTS_DIR / "scalers" / "regime_scaler.pkl"
 if not metadata_path.exists() or not scaler_path.exists():
     st.warning("Regime feature metadata or scaler is missing. Run notebook 03 to export `split_meta.yaml` and the regime scaler.")
     st.stop()
@@ -379,7 +391,7 @@ with tab4:
 st.caption(f"Model: {choice.stem.upper()} · Input features: {len(feature_columns)} · Predicted sample: {len(full_state_frame):,} bars. "
            "Use BIC/log-likelihood, stability, and interpretability to judge regime quality; do not treat labels as ground truth.")
 
-diag_path = ROOT / "reports" / "metrics" / "regime_diagnostics.json"
+diag_path = REPORTS_DIR / "metrics" / "regime_diagnostics.json"
 if diag_path.exists():
     try:
         st.markdown("#### Exported Regime Diagnostics")
