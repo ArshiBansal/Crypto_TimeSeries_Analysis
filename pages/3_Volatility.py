@@ -11,7 +11,8 @@ from src.dashboard import (
     BLUE,
     CORAL,
     PURPLE,
-    ROOT,
+    ARTIFACTS_DIR,
+    ArtifactLoadError,
     apply_app_style,
     chart_template,
     load_csv,
@@ -82,9 +83,15 @@ with tab1:
         st.info("No rolling-volatility features were found in this dataset.")
 
 with tab2:
-    garch_path = ROOT / "artifacts" / "models" / "garch_cond_vol.csv"
+    garch_path = ARTIFACTS_DIR / "models" / "garch_cond_vol.csv"
     if garch_path.exists():
-        garch_frame = load_csv(str(garch_path))
+        try:
+            garch_frame = load_csv(
+                str(garch_path), required_columns=("timestamp", "cond_vol")
+            )
+        except ArtifactLoadError as error:
+            st.warning(str(error))
+            st.stop()
         if {"timestamp", "cond_vol"}.issubset(garch_frame.columns):
             garch_frame["timestamp"] = pd.to_datetime(garch_frame["timestamp"], errors="coerce", utc=True)
             garch_frame["cond_vol"] = pd.to_numeric(garch_frame["cond_vol"], errors="coerce")

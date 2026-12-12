@@ -14,10 +14,13 @@ from src.dashboard import (
     BLUE,
     CORAL,
     PURPLE,
-    ROOT,
+    ARTIFACTS_DIR,
+    PROCESSED_DIR,
+    REPORTS_DIR,
     apply_app_style,
     chart_template,
     load_dashboard_data,
+    load_csv,
     sample_for_chart,
 )
 from src.models.evaluator import forecast_metrics, one_step_naive_forecast
@@ -43,7 +46,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-artifact_dir = ROOT / "artifacts" / "models"
+artifact_dir = ARTIFACTS_DIR / "models"
 model_files = sorted(artifact_dir.glob("*.pkl")) if artifact_dir.exists() else []
 forecast_files = [
     path for path in model_files
@@ -64,7 +67,7 @@ if st.session_state.get("resolution", "Raw") != "Raw":
     )
     st.stop()
 
-split_path = ROOT / "processed" / "split_meta.yaml"
+split_path = PROCESSED_DIR / "split_meta.yaml"
 if not split_path.exists():
     st.warning(
         "Feature metadata is missing. Run notebook 02 to create "
@@ -472,8 +475,8 @@ with tab4:
                          margin=dict(l=12, r=12, t=25, b=12))
     st.plotly_chart(heatmap, use_container_width=True, config={"displaylogo": False})
 
-wf_path = ROOT / "reports" / "metrics" / "walk_forward_summary.json"
-test_pred_path = ROOT / "artifacts" / "models" / f"{'lgbm' if 'lgbm' in selected_path.stem.lower() else 'catboost'}_test_predictions.csv"
+wf_path = REPORTS_DIR / "metrics" / "walk_forward_summary.json"
+test_pred_path = ARTIFACTS_DIR / "models" / f"{'lgbm' if 'lgbm' in selected_path.stem.lower() else 'catboost'}_test_predictions.csv"
 if wf_path.exists() or test_pred_path.exists():
     st.markdown("#### Exported evaluation artifacts")
     c1, c2 = st.columns(2)
@@ -487,7 +490,10 @@ if wf_path.exists() or test_pred_path.exists():
             st.warning(f"Could not read the walk-forward summary: {error}")
     if test_pred_path.exists():
         try:
-            tp = pd.read_csv(test_pred_path)
+            tp = load_csv(
+                str(test_pred_path),
+                required_columns=("timestamp", "actual", "predicted"),
+            )
             with c2:
                 st.caption(f"Exported test predictions: {test_pred_path.name}")
                 if {"actual","predicted"}.issubset(tp.columns):

@@ -3,12 +3,15 @@ datasets:
   primary:
     repo_id: "WinkingFace/CryptoLM-Bitcoin-BTC-USDT"
     split: "train"
+    revision: "main"          # recorded in processed/run_manifest.json; override with HF_DATASET_REVISION
     streaming: true          # stream rows; do NOT cache to disk
+    max_rows: 50000          # default reproducible audit sample; use --full for all rows
     trust_remote_code: false
   secondary:
     repo_id: "lanasx3/crypto-market-datasets"
     name: "klines_spot"          # BTC/USDT spot OHLCV candles
     split: "train"
+    revision: "main"
     streaming: true
     trust_remote_code: false
 
@@ -16,11 +19,10 @@ datasets:
 spark:
   app_name: "BTC_Microstructure"
   master: "local[*]"
-  java_home: "C:\\Program Files\\Java\\jdk-17"
-  #   Pinned to Java 17 — overrides Oracle's javapath (which resolves Java 25).
-  #   PySpark 4.x supports Java 17 and 21 only; Java 25 is NOT supported.
+  java_home: null              # Use JAVA_HOME from the active VS Code/Jupyter environment when set.
   config:
     spark.sql.shuffle.partitions: 8
+    spark.sql.session.timeZone: "UTC"
     spark.driver.memory: "4g"
     spark.executor.memory: "4g"
     spark.sql.execution.arrow.pyspark.enabled: "true"
@@ -58,13 +60,17 @@ models:
     n_components: 3           # latent market regimes
     covariance_type: "full"
     n_iter: 200
+    max_fit_rows: 50000
   gmm:
     n_components: 3
     covariance_type: "full"
     max_iter: 200
+    max_fit_rows: 50000
   isolation_forest:
     n_estimators: 200
     contamination: 0.02
+    max_fit_rows: 50000
+    scoring_batch_size: 50000
   cusum:
     threshold: "auto"         # calibrated on training partition only
 
@@ -83,5 +89,6 @@ mlflow:
 
 # ── Reporting ─────────────────────────────────────────────────────────
 reports:
+  base_dir: "reports"
   figures_dir: "reports/figures"
   metrics_dir: "reports/metrics"

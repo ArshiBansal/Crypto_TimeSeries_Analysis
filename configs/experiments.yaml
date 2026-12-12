@@ -87,7 +87,7 @@ runs:
     mae: 0.0007046891478423825
     rmse: 0.0020253033631394547
     smape: 192.9063848308476
-  artifact_path: C:\Users\hp\Documents\GitHub\Crypto_TimeSeries_Analysis\artifacts\models\lgbm_return.pkl
+  artifact_path: artifacts/models/lgbm_return.pkl
   notes: ''
   logged_at: '2026-11-11T13:58:17.268652+00:00'
 - run_id: run_20261111_135817_311004
@@ -100,7 +100,7 @@ runs:
     mae: 0.0007042260035639094
     rmse: 0.002020880176213427
     smape: 188.48777229368477
-  artifact_path: C:\Users\hp\Documents\GitHub\Crypto_TimeSeries_Analysis\artifacts\models\catboost_return.pkl
+  artifact_path: artifacts/models/catboost_return.pkl
   notes: ''
   logged_at: '2026-11-11T13:58:17.311004+00:00'
 - run_id: run_20261117_181111_254376
@@ -168,7 +168,7 @@ runs:
     correlation: 0.005927658109281258
     mase: 0.563829435656731
     naive_scaled_mae: 0.6764276160425601
-  artifact_path: C:\Users\hp\Documents\GitHub\Crypto_TimeSeries_Analysis\artifacts\models\lgbm_return.pkl
+  artifact_path: artifacts/models/lgbm_return.pkl
   notes: walk-forward/diagnostic workflow; sMAPE diagnostic only for near-zero returns
   logged_at: '2026-11-17T18:11:11.459592+00:00'
 - run_id: run_20261117_181111_528237
@@ -185,6 +185,6 @@ runs:
     correlation: 0.010160083165366865
     mase: 0.5634320152243071
     naive_scaled_mae: 0.675950794724183
-  artifact_path: C:\Users\hp\Documents\GitHub\Crypto_TimeSeries_Analysis\artifacts\models\catboost_return.pkl
+  artifact_path: artifacts/models/catboost_return.pkl
   notes: walk-forward/diagnostic workflow; sMAPE diagnostic only for near-zero returns
   logged_at: '2026-11-17T18:11:11.528237+00:00'
