@@ -16,11 +16,12 @@ Secondary: lanasx3/crypto-market-datasets
 """
 from __future__ import annotations
 
-from pathlib import Path
 import os
-import yaml
+from pathlib import Path
+
 import pandas as pd
-from datasets import load_dataset, IterableDataset, Dataset
+import yaml
+from datasets import Dataset, IterableDataset, load_dataset
 
 # Resolve project root from this file's location: src/data/ → project root
 _PROJECT_ROOT  = Path(__file__).resolve().parent.parent.parent
@@ -181,11 +182,11 @@ def secondary_to_pandas(
             "Set 'name' under datasets.secondary in pipeline.yaml."
         )
 
-    common_kwargs: dict = dict(
-        split=cfg.get("split", "train"),
-        revision=_revision(cfg, "HF_SECONDARY_DATASET_REVISION"),
-        trust_remote_code=cfg.get("trust_remote_code", False),
-    )
+    common_kwargs: dict = {
+        "split": cfg.get("split", "train"),
+        "revision": _revision(cfg, "HF_SECONDARY_DATASET_REVISION"),
+        "trust_remote_code": cfg.get("trust_remote_code", False),
+    }
 
     if max_rows is not None:
         ds = load_dataset(cfg["repo_id"], name=resolved_name, streaming=True, **common_kwargs)

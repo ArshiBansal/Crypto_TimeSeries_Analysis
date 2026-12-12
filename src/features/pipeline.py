@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path as _Path
+
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
 _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
 
@@ -23,10 +24,10 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+from .market_structure import add_market_structure_features
 from .returns import add_return_features
 from .volatility import add_volatility_features
 from .volume import add_volume_features
-from .market_structure import add_market_structure_features
 
 
 def build_feature_pipeline(
@@ -134,14 +135,19 @@ def build_feature_pipeline(
 
     # Step 5 – Horizon return from close[t] to close[t + horizon].
     w_order = Window.orderBy(ts_col)
+    future_close = "__target_future_close"
+    df = df.withColumn(
+        future_close,
+        F.lead(close_col, target_horizon).over(w_order),
+    )
     df = df.withColumn(
         f"target_log_return_{target_horizon}",
         F.when(
             (F.col(close_col) > 0)
-            & (F.lead(close_col, target_horizon).over(w_order) > 0),
-            F.log(F.lead(close_col, target_horizon).over(w_order) / F.col(close_col)),
+            & (F.col(future_close) > 0),
+            F.log(F.col(future_close) / F.col(close_col)),
         ).otherwise(F.lit(None).cast("double")),
-    )
+    ).drop(future_close)
 
     # Step 6 – Drop rows without a valid future close (last `target_horizon` rows).
     df = df.filter(F.col(f"target_log_return_{target_horizon}").isNotNull())

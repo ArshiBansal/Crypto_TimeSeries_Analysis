@@ -11,7 +11,6 @@ import streamlit as st
 
 from src.data.manifest import MANIFEST_NAME, validate_run_manifest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -60,24 +59,37 @@ PURPLE = "#A69AC8"
 CORAL = "#D98E87"
 
 
-def _file_cache_signature(path: str) -> tuple[int, int, int]:
+def _file_cache_signature(
+    path: str, allow_directory: bool = False
+) -> tuple[int, int, int, int]:
     file_path = Path(path)
-    if not file_path.is_file():
+    if file_path.is_file():
+        files = [file_path]
+    elif allow_directory and file_path.is_dir():
+        files = sorted(child for child in file_path.rglob("*") if child.is_file())
+        if not files:
+            raise FileNotFoundError(f"Artifact directory contains no files: {file_path}")
+    else:
         raise FileNotFoundError(f"Artifact file does not exist: {file_path}")
-    stat = file_path.stat()
-    return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+    stats = [file.stat() for file in files]
+    return (
+        max(stat.st_mtime_ns for stat in stats),
+        max(stat.st_ctime_ns for stat in stats),
+        sum(stat.st_size for stat in stats),
+        len(stats),
+    )
 
 
 @st.cache_data(show_spinner="Reading prepared market data…")
 def _load_parquet_cached(
-    path: str, modified_ns: int, changed_ns: int, size: int
+    path: str, modified_ns: int, changed_ns: int, size: int, file_count: int
 ) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
 @st.cache_data(show_spinner="Reading exported market data…")
 def _load_csv_cached(
-    path: str, modified_ns: int, changed_ns: int, size: int
+    path: str, modified_ns: int, changed_ns: int, size: int, file_count: int
 ) -> pd.DataFrame:
     return pd.read_csv(path)
 
@@ -105,7 +117,9 @@ def load_parquet(
 ) -> pd.DataFrame:
     """Load and cache Parquet data, checking file presence and its declared schema."""
     try:
-        frame = _load_parquet_cached(path, *_file_cache_signature(path))
+        frame = _load_parquet_cached(
+            path, *_file_cache_signature(path, allow_directory=True)
+        )
     except Exception as error:
         raise ArtifactLoadError(f"Could not read Parquet artifact `{path}`: {error}") from error
     validate_frame_schema(frame, required_columns, path)
@@ -342,7 +356,7 @@ def load_dashboard_data() -> tuple[pd.DataFrame, str]:
         )
         try:
             raw_df = load_parquet(str(PROCESSED_DIR / selected_file))
-        except Exception as error:
+        except ArtifactLoadError as error:
             st.error(f"Could not read `{selected_file}`.")
             st.exception(error)
             return None, "timestamp"

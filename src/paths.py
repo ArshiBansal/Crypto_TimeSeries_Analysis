@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 from typing import Any
 
-
 _OVERRIDES = {
     ("artifacts", "base_dir"): "ARTIFACTS_DIR",
     ("artifacts", "models_dir"): "ARTIFACTS_DIR",
@@ -38,7 +37,11 @@ def resolve_configured_path(
         override_path = root / override_path
     base_key = "base_dir"
     base_value = config[section].get(base_key)
-    if key == base_key or base_value is None:
+    if (
+        key == base_key
+        or base_value is None
+        or (section, key) == ("artifacts", "processed_dir")
+    ):
         relative = Path()
     else:
         try:

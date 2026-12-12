@@ -6,10 +6,11 @@ Optionally integrates with MLflow when available.
 """
 from __future__ import annotations
 
-import yaml
 import datetime
 import os
 from pathlib import Path
+
+import yaml
 
 # Always resolve relative to project root (this file lives at src/models/)
 _PROJECT_ROOT    = Path(__file__).resolve().parent.parent.parent
@@ -74,7 +75,7 @@ def log_run(
     -------
     str : run_id
     """
-    logged_at = datetime.datetime.now(datetime.timezone.utc)
+    logged_at = datetime.datetime.now(datetime.timezone.utc)  # noqa: UP017
     run_id = f"run_{logged_at.strftime('%Y%m%d_%H%M%S_%f')}"
 
     entry = {
@@ -101,10 +102,10 @@ def log_run(
         data = {"runs": []}
 
     if not isinstance(data, dict):
-        raise ValueError(f"Experiment log must contain a YAML mapping: {exp_path}")
+        raise TypeError(f"Experiment log must contain a YAML mapping: {exp_path}")
     runs = data.setdefault("runs", [])
     if not isinstance(runs, list):
-        raise ValueError(f"Experiment log 'runs' must be a YAML list: {exp_path}")
+        raise TypeError(f"Experiment log 'runs' must be a YAML list: {exp_path}")
 
     identity_fields = (
         "model", "target", "train_end", "val_end", "test_end",

@@ -6,16 +6,18 @@ CatBoost tabular forecasting / classification wrapper.
 from __future__ import annotations
 
 from pathlib import Path as _Path
+
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
 _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
 
 
-import yaml
+
 import joblib
 import pandas as pd
-from pathlib import Path
-from catboost import CatBoostRegressor, CatBoostClassifier, Pool
+import yaml
+from catboost import CatBoostClassifier, CatBoostRegressor, Pool
 from sklearn.preprocessing import StandardScaler
+
 from src.paths import resolve_configured_path
 
 
@@ -58,13 +60,13 @@ def train_catboost(
     train_pool = Pool(X_train_s, y_train)
     val_pool   = Pool(X_val_s, y_val)
 
-    common_params = dict(
-        iterations=cb_cfg["iterations"],
-        learning_rate=cb_cfg["learning_rate"],
-        depth=cb_cfg["depth"],
-        early_stopping_rounds=cb_cfg["early_stopping_rounds"],
-        verbose=0,
-    )
+    common_params = {
+        "iterations": cb_cfg["iterations"],
+        "learning_rate": cb_cfg["learning_rate"],
+        "depth": cb_cfg["depth"],
+        "early_stopping_rounds": cb_cfg["early_stopping_rounds"],
+        "verbose": 0,
+    }
 
     if task == "regression":
         model = CatBoostRegressor(**common_params)

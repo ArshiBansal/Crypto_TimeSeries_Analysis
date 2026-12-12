@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import math
 from pathlib import Path as _Path
+
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
 _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
 
 
-import yaml
 import pandas as pd
+import yaml
 from pyspark.sql import DataFrame
 
 
@@ -52,7 +53,13 @@ def chronological_split(
     test_ratio: float  = cfg.get("test_ratio", 1.0 - train_ratio - val_ratio)
 
     ratios = (train_ratio, val_ratio, test_ratio)
-    if any(not isinstance(ratio, (int, float)) or not 0 <= ratio <= 1 for ratio in ratios):
+    if any(
+        isinstance(ratio, bool)
+        or not isinstance(ratio, (int, float))
+        or not math.isfinite(ratio)
+        or not 0 <= ratio <= 1
+        for ratio in ratios
+    ):
         raise ValueError("Split ratios must be finite numbers between 0 and 1.")
     if not math.isclose(sum(ratios), 1.0, rel_tol=1e-9, abs_tol=1e-9):
         raise ValueError("Split ratios must sum to 1.0.")

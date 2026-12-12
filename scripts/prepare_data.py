@@ -24,6 +24,7 @@ import argparse
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import yaml
@@ -34,7 +35,6 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.data.manifest import write_run_manifest
 from src.paths import resolve_configured_path
-
 
 CONFIG_PATH = PROJECT_ROOT / "configs" / "pipeline.yaml"
 
@@ -60,7 +60,7 @@ def _ensure_dirs(config: dict) -> None:
 
 
 def _check_python() -> None:
-    if sys.version_info < (3, 10):
+    if sys.version_info < (3, 10):  # noqa: UP036
         raise RuntimeError("Python 3.10 or newer is required.")
 
 
@@ -89,6 +89,7 @@ def _run_notebooks(full_dataset: bool, sample_rows: int | None) -> None:
     ]
     notebook_env = os.environ.copy()
     notebook_env["PIPELINE_FULL_DATASET"] = "1" if full_dataset else "0"
+    notebook_env["PIPELINE_RUN_STARTED_NS"] = str(time.time_ns())
     if sample_rows is not None:
         notebook_env["PIPELINE_SAMPLE_ROWS"] = str(sample_rows)
     else:

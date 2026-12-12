@@ -7,6 +7,7 @@ import importlib.metadata
 import json
 import os
 import platform
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,16 +17,21 @@ import yaml
 
 from src.paths import resolve_configured_path
 
-
 MANIFEST_VERSION = 1
 MANIFEST_NAME = "run_manifest.json"
 _PACKAGE_NAMES = {
+    "arch": "arch",
+    "catboost": "catboost",
     "datasets": "datasets",
+    "lightgbm": "lightgbm",
     "numpy": "numpy",
     "pandas": "pandas",
     "pyarrow": "pyarrow",
+    "plotly": "plotly",
     "pyspark": "pyspark",
     "scikit-learn": "scikit-learn",
+    "streamlit": "streamlit",
+    "statsmodels": "statsmodels",
 }
 
 
@@ -35,6 +41,14 @@ def _sha256(data: bytes) -> str:
 
 def _config_fingerprint(config_path: Path) -> str:
     return _sha256(config_path.read_bytes())
+
+
+def _dependency_fingerprint(project_root: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(project_root.glob("requirements*.txt")):
+        digest.update(path.name.encode("utf-8"))
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
 
 
 def code_fingerprint(project_root: str | Path) -> str:
@@ -50,8 +64,10 @@ def code_fingerprint(project_root: str | Path) -> str:
     for path in sorted((root / "notebooks").glob("*.ipynb")):
         notebook = json.loads(path.read_text(encoding="utf-8"))
         cells = notebook.get("cells")
-        if not isinstance(cells, list):
-            raise ValueError(f"Notebook has an invalid cells list: {path}")
+        if not isinstance(cells, list) or not all(
+            isinstance(cell, dict) for cell in cells
+        ):
+            raise TypeError(f"Notebook has an invalid cells list: {path}")
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         for cell in cells:
             if cell.get("cell_type") == "code":
@@ -63,7 +79,7 @@ def code_fingerprint(project_root: str | Path) -> str:
                 ):
                     source_text = "".join(source)
                 else:
-                    raise ValueError(f"Notebook contains invalid code source: {path}")
+                    raise TypeError(f"Notebook contains invalid code source: {path}")
                 digest.update(source_text.encode("utf-8"))
     return digest.hexdigest()
 
@@ -112,7 +128,6 @@ def build_run_manifest(
     if not config_file.is_absolute():
         config_file = root / config_file
     config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
-    primary = config.get("datasets", {}).get("primary", {})
     runtime_packages: dict[str, str | None] = {}
     for import_name, package_name in _PACKAGE_NAMES.items():
         try:
@@ -133,18 +148,39 @@ def build_run_manifest(
         revision = None
 
     directories = _output_directories(config, root)
+    primary_config = config.get("datasets", {}).get("primary", {})
+    is_full_dataset = os.getenv("PIPELINE_FULL_DATASET") == "1"
+    row_limit = (
+        None
+        if is_full_dataset
+        else int(
+            os.getenv("PIPELINE_SAMPLE_ROWS")
+            or primary_config.get("max_rows", 50_000)
+        )
+    )
+    audit_metadata_path = directories["processed"] / "audit_meta.yaml"
+    audit_metadata = (
+        yaml.safe_load(audit_metadata_path.read_text(encoding="utf-8"))
+        if audit_metadata_path.is_file()
+        else {}
+    )
+    rows_loaded = (
+        audit_metadata.get("total_bars") if isinstance(audit_metadata, dict) else None
+    )
     return {
         "schema_version": MANIFEST_VERSION,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),  # noqa: UP017
         "git_revision": revision,
         "config_sha256": _config_fingerprint(config_file),
+        "dependencies_sha256": _dependency_fingerprint(root),
         "code_sha256": code_fingerprint(root),
         "dataset": {
-            "repo_id": primary.get("repo_id"),
-            "split": primary.get("split", "train"),
+            "repo_id": primary_config.get("repo_id"),
+            "split": primary_config.get("split", "train"),
             "revision": os.getenv("HF_DATASET_REVISION")
-            or primary.get("revision"),
-            "row_limit": 800_000,
+            or primary_config.get("revision"),
+            "row_limit": row_limit,
+            "rows_loaded": rows_loaded,
         },
         "runtime": {
             "python": platform.python_version(),
@@ -178,7 +214,12 @@ def write_run_manifest(
 def _manifest_schema_errors(manifest: Any) -> list[str]:
     if not isinstance(manifest, dict):
         return ["manifest must be a JSON object"]
-    required_strings = ("created_at", "config_sha256", "code_sha256")
+    required_strings = (
+        "created_at",
+        "config_sha256",
+        "dependencies_sha256",
+        "code_sha256",
+    )
     errors = [
         f"missing or invalid '{key}'"
         for key in required_strings
@@ -190,6 +231,46 @@ def _manifest_schema_errors(manifest: Any) -> list[str]:
         errors.append("missing or invalid 'dataset' object")
     if not isinstance(manifest.get("runtime"), dict):
         errors.append("missing or invalid 'runtime' object")
+    else:
+        runtime = manifest["runtime"]
+        if not isinstance(runtime.get("python"), str) or not runtime["python"]:
+            errors.append("missing or invalid runtime.python")
+        packages = runtime.get("packages")
+        if not isinstance(packages, dict) or any(
+            not isinstance(name, str)
+            or (version is not None and not isinstance(version, str))
+            for name, version in (packages.items() if isinstance(packages, dict) else [])
+        ):
+            errors.append("missing or invalid runtime.packages mapping")
+    dataset = manifest.get("dataset")
+    if isinstance(dataset, dict):
+        if not isinstance(dataset.get("repo_id"), str) or not dataset["repo_id"]:
+            errors.append("missing or invalid dataset.repo_id")
+        if not isinstance(dataset.get("split"), str) or not dataset["split"]:
+            errors.append("missing or invalid dataset.split")
+        revision = dataset.get("revision")
+        if revision is not None and not isinstance(revision, str):
+            errors.append("invalid dataset.revision")
+        for key in ("row_limit", "rows_loaded"):
+            value = dataset.get(key)
+            if value is not None and (
+                not isinstance(value, int) or isinstance(value, bool) or value < 1
+            ):
+                errors.append(f"invalid dataset.{key}")
+    for key in ("config_sha256", "dependencies_sha256", "code_sha256"):
+        value = manifest.get(key)
+        if isinstance(value, str) and not re.fullmatch(r"[0-9a-f]{64}", value):
+            errors.append(f"invalid {key} digest")
+    try:
+        datetime.fromisoformat(manifest.get("created_at", ""))
+    except (TypeError, ValueError):
+        errors.append("invalid created_at timestamp")
+    revision = manifest.get("git_revision")
+    if revision is not None and (
+        not isinstance(revision, str)
+        or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", revision)
+    ):
+        errors.append("invalid git_revision")
     outputs = manifest.get("outputs")
     if not isinstance(outputs, dict):
         errors.append("missing or invalid 'outputs' object")
@@ -209,6 +290,13 @@ def _manifest_schema_errors(manifest: Any) -> list[str]:
                     or not isinstance(entry.get("modified_ns"), int)
                 ):
                     errors.append(f"outputs.{group}[{index}] has invalid file metadata")
+                elif (
+                    Path(entry["path"]).is_absolute()
+                    or ".." in Path(entry["path"]).parts
+                    or entry["size_bytes"] < 0
+                    or entry["modified_ns"] < 0
+                ):
+                    errors.append(f"outputs.{group}[{index}] contains unsafe metadata")
     return errors
 
 
@@ -241,14 +329,35 @@ def validate_run_manifest(
     config_file = Path(config_path) if config_path else root / "configs" / "pipeline.yaml"
     if not config_file.is_absolute():
         config_file = root / config_file
-    config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    try:
+        config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as error:
+        return {
+            "status": "invalid",
+            "warnings": [f"Pipeline configuration could not be read: {error}"],
+            "manifest": manifest,
+        }
+    if not isinstance(config, dict):
+        return {
+            "status": "invalid",
+            "warnings": ["Pipeline configuration must be a YAML object."],
+            "manifest": manifest,
+        }
     warnings = []
-    if manifest["config_sha256"] != _config_fingerprint(config_file):
-        warnings.append("Pipeline configuration changed since artifacts were generated.")
-    if manifest["code_sha256"] != code_fingerprint(root):
-        warnings.append("Pipeline source or notebook code changed since artifacts were generated.")
-
-    current_outputs = _output_inventory(_output_directories(config, root))
+    try:
+        if manifest["config_sha256"] != _config_fingerprint(config_file):
+            warnings.append("Pipeline configuration changed since artifacts were generated.")
+        if manifest["dependencies_sha256"] != _dependency_fingerprint(root):
+            warnings.append("Dependency specifications changed since artifacts were generated.")
+        if manifest["code_sha256"] != code_fingerprint(root):
+            warnings.append("Pipeline source or notebook code changed since artifacts were generated.")
+        current_outputs = _output_inventory(_output_directories(config, root))
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        return {
+            "status": "invalid",
+            "warnings": [f"Run freshness could not be checked: {error}"],
+            "manifest": manifest,
+        }
     for group in ("processed", "artifacts", "reports"):
         expected = {
             entry["path"]: (entry["size_bytes"], entry["modified_ns"])

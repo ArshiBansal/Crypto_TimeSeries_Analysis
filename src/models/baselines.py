@@ -8,7 +8,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-
 # ── 1. Naive / Persistence ──────────────────────────────────────────
 
 def naive_persistence(series: pd.Series, horizon: int = 1) -> pd.Series:
@@ -42,6 +41,19 @@ def fit_arima(
     }
 
 
+def _scale_garch_returns(
+    train: pd.Series | np.ndarray,
+) -> tuple[pd.Series, float]:
+    clean = pd.to_numeric(pd.Series(train), errors="coerce").dropna()
+    if clean.empty:
+        raise ValueError("train series has no valid observations for GARCH fitting.")
+    return_std = float(clean.std(ddof=0))
+    if not np.isfinite(return_std) or return_std <= np.finfo(float).eps:
+        raise ValueError("train series must have finite, non-zero variance for GARCH fitting.")
+    scale_factor = 1.0 / return_std
+    return clean * scale_factor, scale_factor
+
+
 # ── 3. GARCH / volatility baseline ──────────────────────────────────
 
 def fit_garch(
@@ -65,15 +77,7 @@ def fit_garch(
             "arch is required for fit_garch. Install requirements-research.txt."
         ) from exc
 
-    clean = pd.to_numeric(train, errors="coerce").dropna()
-    if clean.empty:
-        raise ValueError("train series has no valid observations for GARCH fitting.")
-
-    return_std = float(clean.std(ddof=0))
-    if not np.isfinite(return_std) or return_std <= np.finfo(float).eps:
-        raise ValueError("train series must have finite, non-zero variance for GARCH fitting.")
-    scale_factor = 1.0 / return_std
-    scaled_returns = clean * scale_factor
+    scaled_returns, scale_factor = _scale_garch_returns(train)
 
     am = arch_model(scaled_returns, vol=vol, p=p, q=q, dist=dist, rescale=False)
     res = am.fit(disp="off")

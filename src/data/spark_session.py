@@ -6,6 +6,7 @@ Reads Spark config from configs/pipeline.yaml.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path as _Path
 
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
@@ -33,6 +34,8 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
     """
     with open(config_path, "r") as f:
         cfg = yaml.safe_load(f)["spark"]
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
 
     java_home = os.environ.get("JAVA_HOME") or cfg.get("java_home")
     if java_home:
@@ -46,10 +49,15 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
             os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
     else:
         # Warn if the active Java is not 17 or 21
-        import subprocess, re
+        import re
+        import subprocess
         try:
             result = subprocess.run(
-                ["java", "-version"], capture_output=True, text=True, timeout=10
+                ["java", "-version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
             )
             version_output = result.stderr or result.stdout
             match = re.search(r'version "(\d+)', version_output)
@@ -78,7 +86,7 @@ def get_spark(config_path: str = _DEFAULT_CONFIG) -> SparkSession:
 
     builder = (
         SparkSession.builder.appName(cfg["app_name"])
-        .master(cfg["master"])
+        .master(os.getenv("SPARK_MASTER", cfg["master"]))
     )
     for key, value in spark_config.items():
         builder = builder.config(key, value)

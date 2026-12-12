@@ -13,18 +13,18 @@ from __future__ import annotations
 
 import math
 from pathlib import Path as _Path
+
 _PROJECT_ROOT   = _Path(__file__).resolve().parent.parent.parent
 _DEFAULT_CONFIG = str(_PROJECT_ROOT / "configs" / "pipeline.yaml")
 
 
-import yaml
+
 import joblib
 import numpy as np
-import pandas as pd
-from pathlib import Path
+import yaml
 from sklearn.ensemble import IsolationForest
-from src.paths import resolve_configured_path
 
+from src.paths import resolve_configured_path
 
 # ── Isolation Forest ──────────────────────────────────────────────────────────
 
